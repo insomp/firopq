@@ -3,7 +3,7 @@
 **Research only — no post-quantum private spending, no production activation, and no real funds.** This repository is a pinned integration superproject, not a new consensus fork or a release of Firo Core.
 
 - Complete upstream Firo Core: `firo/`, pinned to [05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c).
-- Spark PQ library: `libsparkpq/`, pinned to [c293bd0](https://github.com/insomp/libsparkpq/commit/c293bd094838381d43b4c56c95a2105a5aafcb69).
+- Spark PQ library: `libsparkpq/`, pinned to [a3b0243](https://github.com/insomp/libsparkpq/commit/a3b024319b06f75c0c4aa0e5add018978a5064f2).
 - Firo CMake integration is opt-in and builds a separate research executable, not a consensus verifier. The existing Firo daemon, wallet, chain parameters and legacy Spark formats are unchanged.
 
 ## Checkout and build (Linux)
@@ -54,3 +54,6 @@ Firo and libsparkpq retain their MIT licenses; the separate BLOOM checkout has n
 
 ### Native wallet RPCs (experimental)
 The node wallet derives PQ roots from the unlocked Firo mnemonic seed, reserves invoice indices in the wallet database, scans the active chain for encrypted notes and checks the carrier's spent-tag set. It adds getpqcontact, getpqaddress, pqrequestinvoice, pqreplyinvoice, pqacceptinvoice, getpqviewkey, getpqpool, listpqcoins, getpqbalance, mintpq and spendpq. All amounts are integer atomic units. The optional native wallet requires a separate static liboqs 0.15.0 installation, built with ML-KEM-768 only and OQS_USE_OPENSSL=OFF, passed as SPARKPQ_OQS_ROOT together with SPARKPQ_BUILD_PQ_WALLET=ON. Firo's OpenSSL 1.1.1 continues to provide AES-GCM and HMAC. The standalone OpenSSL 3.5 wallet remains supported. The node uses a mnemonic wallet; use -usemnemonic=1 at creation. Scan and invoice index cap is 4096, chain scan cap 10000 blocks. No native GUI. Native wallet and node tests must pass before the branch can be considered usable for isolated regtest.
+
+## Noninteractive offline-address research
+The separate offline suite supports sending to a reusable address while the recipient is completely offline. It combines ML-KEM-768 with a diversified binary BLOOM witness and a recipient-keyed tag circuit using SHAKE256. See [specification and security limitations](https://github.com/insomp/libsparkpq/blob/research/bloom-offline-address/docs/OFFLINE_ADDRESS.md). This is a new, incompatible research suite; native regtest consensus continues to use the prior invoice version and does NOT accept offline-suite proofs. The new workflow tests the wallet/circuit and runs a full 64-member proof feasibility benchmark. No security or deployability claim.
