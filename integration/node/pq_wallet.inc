@@ -100,7 +100,7 @@ UniValue listpqcoins(const JSONRPCRequest& r){
     if(r.fHelp||r.params.size()!=0)throw std::runtime_error("listpqcoins (confirmed owned notes; unlocked mnemonic wallet)");
     try{auto* w=rpc_wallet(r);LOCK2(cs_main,w->cs_wallet);auto wallet=pqwallet(*w);auto p=current_pool();UniValue out(UniValue::VARR);
         for(auto& c:p.notes)if(auto own=wallet.recover(c)){UniValue a(UniValue::VOBJ);a.pushKV("key",coin_key(c.key));a.pushKV("amount_atomic",int64_t(own->opening.amount));
-            a.pushKV("spent",p.state.tags.contains(suite().tag(own->secret)));memory_cleanse(own->secret.s.data(),own->secret.s.size());out.push_back(a);}return out;}
+            a.pushKV("spent",UniValue(p.state.tags.contains(suite().tag(own->secret))));memory_cleanse(own->secret.s.data(),own->secret.s.size());out.push_back(a);}return out;}
     catch(const std::exception& e){throw JSONRPCError(RPC_WALLET_ERROR,e.what());}
 }
 UniValue getpqbalance(const JSONRPCRequest& r){

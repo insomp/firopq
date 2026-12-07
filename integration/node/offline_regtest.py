@@ -19,6 +19,7 @@ class OfflinePQTest(BitcoinTestFramework):
                                  extra_args=[["-usemnemonic=1"], ["-usemnemonic=1"]],
                                  timewait=180)
         connect_nodes_bi(self.nodes, 0, 1)
+        self.is_network_split = False
         self.sync_all()
 
     def run_test(self):
@@ -59,8 +60,9 @@ class OfflinePQTest(BitcoinTestFramework):
         assert_equal(a.getpqpool(), b.getpqpool())
         assert_equal(a.getpqpool()["coins"],64)
         assert_equal(b.getpqbalance()["balance_atomic"],0)
-        coins = [c for c in a.listpqcoins() if not c["spent"]]
+        coins = a.listpqcoins()
         assert_equal(len(coins),64)
+        assert all(c["spent"] is False for c in coins)
         assert_equal(len({c["key"] for c in coins}),64)
         old_pool=a.getpqpool()
         old_balance=a.getpqbalance()["balance_atomic"]
@@ -80,6 +82,8 @@ class OfflinePQTest(BitcoinTestFramework):
             assert_equal(a.getpqpool()["tags"],2)
             assert_equal(a.getpqpool()["pool_atomic"],old_pool["pool_atomic"]-2*spend_fee)
             assert_equal(a.getpqbalance()["balance_atomic"],old_balance-paid-2*spend_fee)
+            assert_equal({c["key"] for c in a.listpqcoins() if c["spent"] is True},
+                         {c["key"] for c in coins[:2]})
             assert_raises(JSONRPCException,a.spendpq,coins[0]["key"],
                           json.dumps([{"address":recipient,"amount":coins[0]["amount_atomic"]-spend_fee}]),"[]",str(spend_fee))
         finally:
