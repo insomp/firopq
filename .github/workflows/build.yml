@@ -26,3 +26,64 @@ jobs:
         run: ctest --test-dir build/wallet -V
       - name: Full 64-member offline BLOOM proof feasibility
         run: /usr/bin/time -v timeout 900 build/wallet/experiments/native_bloom/sparkpq_bloom_offline_tests --prove
+
+  firo-offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Fetch upstream BLOOM (SHA-256 Git repository)
+        run: |
+          git init --object-format=sha256 bloom-lrs
+          git -C bloom-lrs remote add origin https://github.com/reubenyap/bloom-lrs.git
+          git -C bloom-lrs fetch --depth=1 origin dc348a1d8eacd739b6afbba37bd535acd6138988aba8d5c23d03d01aaa0073d5
+          git -C bloom-lrs checkout --detach FETCH_HEAD
+      - name: Verify reviewed BLOOM source hashes
+        run: python3 libsparkpq/experiments/native_bloom/prepare.py bloom-lrs --check
+      - name: Install build prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build pkg-config curl bison python3 autoconf automake libtool gperf patch libboost-dev
+      - run: python3 scripts/prepare.py
+      - name: Build pinned ML-KEM provider
+        run: |
+          git clone --depth 1 --branch 0.15.0 https://github.com/open-quantum-safe/liboqs.git build/oqs-source
+          test "$(git -C build/oqs-source rev-parse HEAD)" = 97f6b86b1b6d109cfd43cf276ae39c2e776aed80
+          cmake -S build/oqs-source -B build/oqs-build -DCMAKE_BUILD_TYPE=Release -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF -DOQS_MINIMAL_BUILD=KEM_ml_kem_768 -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_PREFIX="$PWD/build/oqs-install"
+          cmake --build build/oqs-build --parallel 2
+          cmake --install build/oqs-build
+      - name: Build Firo depends
+        run: make -C build/firo/depends NO_QT=1 -j2
+      - name: Configure Firo
+        run: |
+          cmake -S build/firo -B build/core -G Ninja \
+            --toolchain "$PWD/build/firo/depends/$(build/firo/depends/config.guess)/toolchain.cmake" \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=OFF -DBUILD_DAEMON=ON \
+            -DBUILD_CLI=ON -DBUILD_TESTS=ON -DBUILD_SPARKPQ_RESEARCH=ON \
+            -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs" -DSPARKPQ_BUILD_DURABLE_STATE=OFF -DBUILD_SPARKPQ_NODE_LAB=ON -DSPARKPQ_BUILD_PQ_WALLET=ON -DSPARKPQ_OQS_ROOT="$PWD/build/oqs-install"
+      - name: Build and run research tests
+        run: cmake --build build/core --target sparkpq_firo_check sparkpq_firo_native_check sparkpq_bloom_wallet_tests sparkpq_bloom_offline_tests --parallel 2
+      - name: Test offline wallet with pinned liboqs
+        run: |
+          testbin="$(find "$PWD/build/core" -type f -name sparkpq_bloom_offline_tests -print -quit)"
+          test -x "$testbin"
+          "$testbin" --prove
+      - name: Build full Firo daemon and CLI
+        run: cmake --build build/core --target firod firo-cli --parallel 2
+      - name: Check daemon and CLI
+        run: |
+          build/core/bin/firod --version
+          build/core/bin/firo-cli --version
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Native offline recipient two-node regtest
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FIROD="$PWD/build/core/bin/firod"
+          export FIROCLI="$PWD/build/core/bin/firo-cli"
+          srcdir="$PWD/build/core/bin"
+          cp integration/node/offline_regtest.py build/firo/qa/rpc-tests/pq_offline_regtest.py
+          cd build/firo/qa/rpc-tests
+          python3 pq_offline_regtest.py --srcdir="$srcdir"
