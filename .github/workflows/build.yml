@@ -6,6 +6,7 @@ jobs:
   standalone:
     runs-on: ubuntu-24.04
     steps:
+      - run: sudo apt-get update && sudo apt-get install -y libboost-dev libsqlite3-dev
       - uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -25,6 +26,12 @@ jobs:
       - run: cmake -S libsparkpq -B build/lib -DCMAKE_BUILD_TYPE=Release -DSPARKPQ_BUILD_TESTS=ON -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs"
       - run: cmake --build build/lib --parallel 2
       - run: ctest --test-dir build/lib --output-on-failure
+      - name: Real augmented BLOOM scale benchmarks
+        run: |
+          build/lib/experiments/native_bloom/sparkpq_bloom_scale 2
+          build/lib/experiments/native_bloom/sparkpq_bloom_scale 3
+          build/lib/experiments/native_bloom/sparkpq_bloom_scale 4 6442450944
+          build/lib/experiments/native_bloom/sparkpq_bloom_scale 5 6442450944
       - name: Independent shared-selector value proof reference
         run: cd libsparkpq/experiments/linked_value && python3 -m unittest -v
   firo:
@@ -43,7 +50,7 @@ jobs:
       - name: Verify reviewed BLOOM source hashes
         run: python3 libsparkpq/experiments/native_bloom/prepare.py bloom-lrs --check
       - name: Install build prerequisites
-        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build pkg-config curl bison python3 autoconf automake libtool gperf patch
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build pkg-config curl bison python3 autoconf automake libtool gperf patch libboost-dev
       - run: python3 scripts/prepare.py
       - name: Build Firo depends
         run: make -C build/firo/depends NO_QT=1 -j2
@@ -53,9 +60,9 @@ jobs:
             --toolchain "$PWD/build/firo/depends/$(build/firo/depends/config.guess)/toolchain.cmake" \
             -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=OFF -DBUILD_DAEMON=ON \
             -DBUILD_CLI=ON -DBUILD_TESTS=ON -DBUILD_SPARKPQ_RESEARCH=ON \
-            -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs"
+            -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs" -DSPARKPQ_BUILD_DURABLE_STATE=OFF
       - name: Build and run research tests
-        run: cmake --build build/core --target sparkpq_firo_check sparkpq_firo_native_check --parallel 2
+        run: cmake --build build/core --target sparkpq_firo_check sparkpq_firo_native_check sparkpq_bloom_funding_probe --parallel 2
       - name: Build full Firo daemon and CLI
         run: cmake --build build/core --target firod firo-cli --parallel 2
       - name: Check daemon and CLI
@@ -77,3 +84,35 @@ jobs:
             python3 "$test" --srcdir="$srcdir"
           done
           python3 txn_doublespend.py --mineblock --srcdir="$srcdir"
+      - name: Legacy Spark redemption and research MintPQ funding boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FIROD="$PWD/build/core/bin/firod"
+          export FIROCLI="$PWD/build/core/bin/firo-cli"
+          export SPARKPQ_FUNDING_PROBE="$(find "$PWD/build/core" -type f -name sparkpq_bloom_funding_probe -print -quit)"
+          test -x "$SPARKPQ_FUNDING_PROBE"
+          srcdir="$PWD/build/core/bin"
+          cp integration/migration_probe.py build/firo/qa/rpc-tests/
+          cd build/firo/qa/rpc-tests
+          python3 migration_probe.py --srcdir="$srcdir"
+  pq-wallet:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    steps:
+      - name: Install ML-KEM and build prerequisites
+        run: apt-get update && apt-get install -y ca-certificates git cmake g++ libssl-dev libboost-dev libsqlite3-dev python3
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Fetch reviewed SHA-256 upstream
+        run: |
+          git init --object-format=sha256 bloom-lrs
+          git -C bloom-lrs remote add origin https://github.com/reubenyap/bloom-lrs.git
+          git -C bloom-lrs fetch --depth=1 origin dc348a1d8eacd739b6afbba37bd535acd6138988aba8d5c23d03d01aaa0073d5
+          git -C bloom-lrs checkout --detach FETCH_HEAD
+      - name: Build and test wallet and journal
+        run: |
+          cmake -S libsparkpq -B build/wallet -DCMAKE_BUILD_TYPE=Release -DSPARKPQ_BUILD_TESTS=ON -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BUILD_PQ_WALLET=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs"
+          cmake --build build/wallet --parallel 2
+          ctest --test-dir build/wallet -V
