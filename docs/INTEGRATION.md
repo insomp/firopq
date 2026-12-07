@@ -17,3 +17,5 @@ This superproject pins the entire upstream Firo source and the Spark PQ research
 5. Independent audits, fuzzing, deterministic cross-platform tests, regtest and testnet consensus testing, activation review. No production enablement in this project.
 
 No activation height, production network switch, wallet RPC, or private transaction command has been added. Research output is not a usable privacy coin.
+
+The pinned arbitrary-amount research model replaces fixed denomination pools. The current host smoke and state-transition tests do not test genuine BLOOM, linked amount proofs or real PQ transactions. See the revised README and library protocol documentation.

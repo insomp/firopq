@@ -3,7 +3,7 @@
 **Research only — no post-quantum private spending, no production activation, and no real funds.** This repository is a pinned integration superproject, not a new consensus fork or a release of Firo Core.
 
 - Complete upstream Firo Core: `firo/`, pinned to [05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c).
-- Spark PQ library: `libsparkpq/`, pinned to [2e5b3ce](https://github.com/insomp/libsparkpq/commit/2e5b3ce62231d8a10bbbef8aba017ceefd8fe95b).
+- Spark PQ library: `libsparkpq/`, pinned to [ea21fae](https://github.com/insomp/libsparkpq/commit/ea21fae871c8bbd0a5e67cc4f74cd61d1ec6ba1a).
 - Firo CMake integration is opt-in and builds a separate research executable, not a consensus verifier. The existing Firo daemon, wallet, chain parameters and legacy Spark formats are unchanged.
 
 ## Checkout and build (Linux)
@@ -24,9 +24,9 @@ See upstream [build-unix.md](https://github.com/firoorg/firo/blob/05f23848a3a40e
 
 `sparkpq_firo_check` runs the library's original tests, research transaction/reorg tests, and a Firo host boundary smoke test using the real upstream `uint256` type. The smoke test checks byte order and fail-closed verification; it does not activate any chain rules.
 
-## BLOOM-only transaction operations
+## BLOOM-only arbitrary-amount private transactions
 
-`main` uses Firo's proposed BLOOM LRS as the sole intended private-spend signature scheme. The independent Stern research branch is not included. The pinned library adds a bounded denomination-pool model for `MintPQ`, `SpendPQ`, private remints (`TransferPQ`) and transparent redemption (`RedeemPQ`). Its 41 state-transition checks run as part of `sparkpq_firo_check`; they use an explicitly forgeable test-only proof provider. Without the genuine BLOOM backend, mint and spend are disabled. Denominations and amounts are public; recipient privacy and legacy migration are not implemented. See the [transaction proposal](https://github.com/insomp/libsparkpq/blob/research/bloom-pq-operations/docs/PQ_OPERATIONS.md).
+Spark PQ targets arbitrary amounts in atomic FIRO units, as in current Spark. There are no fixed denominations. The pinned library contains a confidential-transaction laboratory with one value-independent anonymity set, opaque value commitments and notes, and required BLOOM membership/tag verification plus a linked PQ amount-proof provider. MintPQ, SpendPQ, private remints and transparent exits share this model. The 47 new state-transition checks exercise arbitrary amounts, incorrect selected-coin value claims, tampering, double spends and rollback using deliberately forgeable test providers. Both genuine cryptographic providers remain unavailable; the laboratory is disabled without them. No alternate LRS, wallet, or real consensus activation is included. See the [protocol design](https://github.com/insomp/libsparkpq/blob/research/bloom-confidential/docs/PQ_OPERATIONS.md).
 
 ## Status and remaining gates
 

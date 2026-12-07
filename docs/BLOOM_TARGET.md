@@ -24,6 +24,7 @@ CI first builds the pinned library, then the actual Firo dependency tree and opt
 
 The exact extension's full paper (or authoritative algorithms and test vectors) is still required to complete the actual backend.
 
-## BLOOM-only transaction operations
 
-The main development path now includes a denomination-pool laboratory model, allowing amount conservation without an additional hidden-amount proof or alternative ring signature. `MintPQ` uses authenticated funding fixtures; `SpendPQ` checks BLOOM-style membership/tag provider results, binds all outputs and fees, and rejects duplicate tags globally across denomination rings. No genuine BLOOM provider is available and no actual Firo consensus operation is enabled. See the [full design](https://github.com/insomp/libsparkpq/blob/research/bloom-pq-operations/docs/PQ_OPERATIONS.md).
+## Arbitrary-amount Spark PQ
+
+The main path now uses value-independent cover sets with one-time keys and opaque amount commitments. BLOOM remains the sole intended anonymous spend signature; additional PQ value proofs must establish ranges, integer conservation and the same hidden selected coin and secret as BLOOM. No denomination pools or alternative ring signatures. See the [revised protocol](https://github.com/insomp/libsparkpq/blob/research/bloom-confidential/docs/PQ_OPERATIONS.md). Both cryptographic providers remain unimplemented; no Firo consensus activation.
