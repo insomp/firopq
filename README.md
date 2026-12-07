@@ -3,7 +3,7 @@
 **Research only — no post-quantum private spending, no production activation, and no real funds.** This repository is a pinned integration superproject, not a new consensus fork or a release of Firo Core.
 
 - Complete upstream Firo Core: `firo/`, pinned to [05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c).
-- Spark PQ library: `libsparkpq/`, pinned to [7308ce4](https://github.com/insomp/libsparkpq/commit/7308ce4bb9e9f70985692c6cedffd4202b1c581d).
+- Spark PQ library: `libsparkpq/`, pinned to [2d651a9](https://github.com/insomp/libsparkpq/commit/2d651a93b9dd0bf5ed245c8de6585a143e9865bf).
 - Firo CMake integration is opt-in and builds a separate research executable, not a consensus verifier. The existing Firo daemon, wallet, chain parameters and legacy Spark formats are unchanged.
 
 ## Checkout and build (Linux)
@@ -12,7 +12,7 @@
 git clone -b research/bloom-native --recurse-submodules https://github.com/insomp/firopq.git
 cd firopq
 git clone https://github.com/reubenyap/bloom-lrs.git
-git -C bloom-lrs checkout --detach dc348a1d8eacd739b6afbba37bd535acd6138988aba8d5c23d03d01aaa0073d5
+python3 libsparkpq/experiments/native_bloom/prepare.py bloom-lrs --check
 python3 scripts/prepare.py
 make -C build/firo/depends NO_QT=1 -j2
 cmake -S build/firo -B build/core \
@@ -33,7 +33,7 @@ Spark PQ targets arbitrary amounts in atomic FIRO units, as in current Spark. Th
 
 ## Actual upstream BLOOM integration experiment
 
-This branch pins Reuben's upstream [BLOOM implementation](https://github.com/reubenyap/bloom-lrs/commit/dc348a1d8eacd739b6afbba37bd535acd6138988aba8d5c23d03d01aaa0073d5) as a separate operator/CI checkout. No upstream source is redistributed. The optional native experiment builds a local extension of the original recursive membership relation: augmented columns contain the original key, original amount commitment and a freshly blinded commitment to the same amount. The original tag is unchanged. A separate amount proof reuses the BLOOM proof machinery with exact bit/carry equations, rather than a second anonymous spend signature scheme. The native laboratory test generates and verifies actual proofs for mint, transfer and redemption with pre-authenticated funding fixtures. See [native experiment design and limitations](https://github.com/insomp/libsparkpq/blob/research/bloom-native/docs/NATIVE_BLOOM.md). Build and test status must be checked in CI. No daemon consensus/wallet modifications; no security claim.
+This branch content-pins the reviewed source of Reuben's upstream [BLOOM implementation](https://github.com/reubenyap/bloom-lrs/commit/dc348a1d8eacd739b6afbba37bd535acd6138988aba8d5c23d03d01aaa0073d5) as a separate operator/CI checkout. No upstream source is redistributed. The optional native experiment builds a local extension of the original recursive membership relation: augmented columns contain the original key, original amount commitment and a freshly blinded commitment to the same amount. The original tag is unchanged. A separate amount proof reuses the BLOOM proof machinery with exact bit/carry equations, rather than a second anonymous spend signature scheme. The native laboratory test generates and verifies actual proofs for mint, transfer and redemption with pre-authenticated funding fixtures. See [native experiment design and limitations](https://github.com/insomp/libsparkpq/blob/research/bloom-native/docs/NATIVE_BLOOM.md). Build and test status must be checked in CI. No daemon consensus/wallet modifications; no security claim.
 
 ## Status and remaining gates
 

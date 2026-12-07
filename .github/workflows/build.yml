@@ -13,9 +13,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: reubenyap/bloom-lrs
-          ref: dc348a1d8eacd739b6afbba37bd535acd6138988aba8d5c23d03d01aaa0073d5
+          ref: main
           path: bloom-lrs
           persist-credentials: false
+      - name: Verify reviewed BLOOM source hashes
+        run: python3 libsparkpq/experiments/native_bloom/prepare.py bloom-lrs --check
       - name: Build unmodified upstream BLOOM
         run: |
           cmake -S bloom-lrs -B build/upstream -DCMAKE_BUILD_TYPE=Release
@@ -37,9 +39,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: reubenyap/bloom-lrs
-          ref: dc348a1d8eacd739b6afbba37bd535acd6138988aba8d5c23d03d01aaa0073d5
+          ref: main
           path: bloom-lrs
           persist-credentials: false
+      - name: Verify reviewed BLOOM source hashes
+        run: python3 libsparkpq/experiments/native_bloom/prepare.py bloom-lrs --check
       - name: Install build prerequisites
         run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build pkg-config curl bison python3 autoconf automake libtool gperf patch
       - run: python3 scripts/prepare.py
