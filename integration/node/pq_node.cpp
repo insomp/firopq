@@ -126,8 +126,10 @@ bool CheckInputs(const CTransaction& tx,CValidationState& state,const CCoinsView
 void RegisterRPC(CRPCTable& table){
  static const CRPCCommand cmd[]={{"rawtransactions","pqcontext",&pqcontext,true,{"outpoints"}},{"rawtransactions","pqcreateraw",&pqcreateraw,true,{"outpoints","payload"}},{"rawtransactions","pqinspect",&pqinspect,true,{"payload"}}
 #ifdef SPARKPQ_NATIVE_WALLET
+ ,{"wallet","getpqstealthaddress",&getpqstealthaddress,true,{}}
  ,{"wallet","getpqcontact",&getpqcontact,true,{}}
  ,{"wallet","getpqaddress",&getpqaddress,true,{"index"}}
+ ,{"wallet","pqrestoreindex",&pqrestoreindex,true,{"next_index"}}
  ,{"wallet","pqrequestinvoice",&pqrequestinvoice,true,{"contact","amount_atomic"}}
  ,{"wallet","pqreplyinvoice",&pqreplyinvoice,true,{"request"}}
  ,{"wallet","pqacceptinvoice",&pqacceptinvoice,true,{"request","reply_key","amount_atomic","response"}}

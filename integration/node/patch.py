@@ -21,6 +21,12 @@ replace("validation.cpp","        if (!Consensus::CheckTxInputs(tx, state, input
 replace("evo/specialtx.cpp",'    case TRANSACTION_ALIAS:', '#ifdef SPARKPQ_NODE_LAB\n    case TRANSACTION_MINT_PQ:\n    case TRANSACTION_SPEND_PQ:\n        return Params().NetworkIDString() == "regtest";\n#endif\n    case TRANSACTION_ALIAS:',3)
 replace("rpc/register.h","    RegisterRawTransactionRPCCommands(tableRPC);","    RegisterRawTransactionRPCCommands(tableRPC);\n#ifdef SPARKPQ_NODE_LAB\n    pqnode::RegisterRPC(tableRPC);\n#endif")
 replace("rpc/register.h",'class CRPCTable;','class CRPCTable;\n#ifdef SPARKPQ_NODE_LAB\nnamespace pqnode { void RegisterRPC(CRPCTable&); }\n#endif')
+# Keep invoice reservations independent from wallet transaction ordering.
+replace("wallet/wallet.h","    int64_t nOrderPosNext;","    int64_t nOrderPosNext;\n    uint64_t nPQInvoiceNext{0};")
+replace("wallet/wallet.h","        nOrderPosNext = 0;","        nOrderPosNext = 0;\n        nPQInvoiceNext = 0;")
+replace("wallet/walletdb.h","    bool WriteOrderPosNext(int64_t nOrderPosNext);","    bool WriteOrderPosNext(int64_t nOrderPosNext);\n    bool WritePQInvoiceNext(uint64_t next);")
+replace("wallet/walletdb.cpp","bool CWalletDB::WriteDefaultKey(const CPubKey& vchPubKey)","bool CWalletDB::WritePQInvoiceNext(uint64_t next)\n{\n    nWalletDBUpdateCounter++;\n    return Write(std::string(\"pqinvoice-next-v1\"), next);\n}\n\nbool CWalletDB::WriteDefaultKey(const CPubKey& vchPubKey)")
+replace("wallet/walletdb.cpp",'        else if (strType == "orderposnext")','        else if (strType == "pqinvoice-next-v1")\n        {\n            ssValue >> pwallet->nPQInvoiceNext;\n            if (pwallet->nPQInvoiceNext > 4096) return false;\n        }\n        else if (strType == "orderposnext")')
 for name in ("pq_node.h","pq_node.cpp","pq_wallet.inc"):
     shutil.copyfile(here/name,src/name)
 with (src/"CMakeLists.txt").open("a") as f:

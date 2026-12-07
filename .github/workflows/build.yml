@@ -147,3 +147,28 @@ jobs:
           cmake -S libsparkpq -B build/wallet -DCMAKE_BUILD_TYPE=Release -DSPARKPQ_BUILD_TESTS=ON -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BUILD_PQ_WALLET=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs"
           cmake --build build/wallet --parallel 2
           ctest --test-dir build/wallet -V
+  oqs-wallet:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y libssl-dev libboost-dev libsqlite3-dev
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Fetch pinned BLOOM
+        run: |
+          git init --object-format=sha256 bloom-lrs
+          git -C bloom-lrs remote add origin https://github.com/reubenyap/bloom-lrs.git
+          git -C bloom-lrs fetch --depth=1 origin dc348a1d8eacd739b6afbba37bd535acd6138988aba8d5c23d03d01aaa0073d5
+          git -C bloom-lrs checkout --detach FETCH_HEAD
+      - name: Build liboqs provider
+        run: |
+          git clone --depth 1 --branch 0.15.0 https://github.com/open-quantum-safe/liboqs.git build/oqs-source
+          test "$(git -C build/oqs-source rev-parse HEAD)" = 97f6b86b1b6d109cfd43cf276ae39c2e776aed80
+          cmake -S build/oqs-source -B build/oqs-build -DCMAKE_BUILD_TYPE=Release -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF -DOQS_MINIMAL_BUILD=KEM_ml_kem_768 -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_PREFIX="$PWD/build/oqs-install"
+          cmake --build build/oqs-build --parallel 2
+          cmake --install build/oqs-build
+      - name: Test alternate wallet provider
+        run: |
+          cmake -S libsparkpq -B build/oqs-wallet -DCMAKE_BUILD_TYPE=Release -DSPARKPQ_BUILD_TESTS=ON -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BUILD_PQ_WALLET=ON -DSPARKPQ_OQS_ROOT="$PWD/build/oqs-install" -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs"
+          cmake --build build/oqs-wallet --parallel 2
+          ctest --test-dir build/oqs-wallet -V

@@ -22,8 +22,8 @@ class PQWalletTest(BitcoinTestFramework):
         self.sync_all()
         assert_equal(a.getblockchaininfo()["chain"],"regtest")
         assert_equal(b.getpqpool()["coins"],0)
-        contact=b.getpqcontact()
-        assert_equal(contact,b.getpqcontact())
+        contact=b.getpqstealthaddress()
+        assert_equal(contact,b.getpqstealthaddress())
         fee=1000000
         def invoice(node):
             return node.getpqaddress()
@@ -59,10 +59,7 @@ class PQWalletTest(BitcoinTestFramework):
         old_pool=a.getpqpool()
         old_a=a.getpqbalance()["balance_atomic"]
         amount=first_amount-fee
-        request=a.pqrequestinvoice(contact,str(amount))
-        reply=b.pqreplyinvoice(request["request"])
-        addr=a.pqacceptinvoice(request["request"],request["reply_key"],str(amount),reply["response"])
-        assert_equal(b.getpqaddress(str(reply["index"]))["address"],addr)
+        addr=contact # no recipient RPC or invoice exchange during payment construction
         txid=a.spendpq(str(first_index),json.dumps([{"address":addr,"amount":amount}]),"[]",str(fee))
         a.generate(1)
         self.sync_all()
@@ -73,7 +70,8 @@ class PQWalletTest(BitcoinTestFramework):
         assert_raises(JSONRPCException,a.spendpq,str(first_index),json.dumps([{"address":addr,"amount":amount}]),"[]",str(fee))
         # Recipient redeems their note through the native wallet.
         dest=b.getnewaddress()
-        txid=b.spendpq(str(reply["index"]),"[]",json.dumps([{"address":dest,"amount":amount-fee}]),str(fee))
+        owned=b.listpqcoins();assert_equal(len(owned),1)
+        txid=b.spendpq(owned[0]["coin_key"],"[]",json.dumps([{"address":dest,"amount":amount-fee}]),str(fee))
         blk=b.generate(1)[0]
         self.sync_all()
         assert_equal(b.getpqbalance()["balance_atomic"],0)

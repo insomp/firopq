@@ -45,12 +45,12 @@ pw::Wallet pqwallet(CWallet& w){
     pw::Wallet result(root,chain(),suite());memory_cleanse(root.data(),root.size());return result;
 }
 uint64_t reserve_invoice(CWallet& w){
-    AssertLockHeld(w.cs_wallet);need(w.nOrderPosNext>=0&&w.nOrderPosNext<MAX_SCAN,"invoice index cap");
-    auto i=w.nOrderPosNext;
-    // Reuse persisted wallet order counter as a monotonically increasing
-    // allocator; write the increment before returning an address.
-    need(CWalletDB(w.strWalletFile).WriteOrderPosNext(i+1),"persist invoice reservation");
-    w.nOrderPosNext=i+1;return uint64_t(i);
+    AssertLockHeld(w.cs_wallet);need(w.nPQInvoiceNext<MAX_SCAN,"invoice index cap");
+    auto i=w.nPQInvoiceNext;
+    // Dedicated persisted counter; independent of transaction order/rescan.
+    // Write the increment before returning an address.
+    need(CWalletDB(w.strWalletFile).WritePQInvoiceNext(i+1),"persist invoice reservation");
+    w.nPQInvoiceNext=i+1;return uint64_t(i);
 }
 uint64_t atomic(const UniValue& v){
     auto a=v.isStr()?v.get_str():v.getValStr();need(!a.empty()&&a.find_first_not_of("0123456789")==a.npos,"use integer atomic units");
@@ -72,13 +72,18 @@ std::vector<pq::Payment> exits(const UniValue& arg){
 std::vector<pw::Received> scan_wallet(const pw::Wallet& w,const Current& p,unsigned n){
     need(n<=MAX_SCAN,"scan cap");std::vector<pw::Issued> book;book.reserve(n);
     for(unsigned i=0;i<n;++i)book.push_back(w.address(i));
-    return pw::scan_view(suite(),w.view(),book,p.notes);
+    auto out=pw::scan_view(suite(),w.view(),book,p.notes);for(auto& coin:p.notes)if(auto r=w.scan_stealth(coin))out.push_back(std::move(*r));return out;
 }
 UniValue submit(const JSONRPCRequest& request,CMutableTransaction& tx,bool sign){
     auto raw=EncodeHexTx(CTransaction(tx));JSONRPCRequest q=request;q.fHelp=false;
     if(sign){q.strMethod="signrawtransaction";q.params=UniValue(UniValue::VARR);q.params.push_back(raw);
         auto result=tableRPC.execute(q);need(find_value(result,"complete").get_bool(),"transparent wallet signature failed");raw=find_value(result,"hex").get_str();}
     q.strMethod="sendrawtransaction";q.params=UniValue(UniValue::VARR);q.params.push_back(raw);return tableRPC.execute(q);
+}
+UniValue getpqstealthaddress(const JSONRPCRequest& r){
+    if(r.fHelp||r.params.size()!=0)throw std::runtime_error("getpqstealthaddress (offline reusable experimental address)");
+    try{auto* w=rpc_wallet(r);LOCK2(cs_main,w->cs_wallet);return HexStr(pw::encode_address(pqwallet(*w).stealth_address()));}
+    catch(const std::exception& e){throw JSONRPCError(RPC_WALLET_ERROR,e.what());}
 }
 UniValue getpqcontact(const JSONRPCRequest& r){
     if(r.fHelp||r.params.size()!=0)throw std::runtime_error("getpqcontact (interactive reusable address; regtest only)");
@@ -88,9 +93,17 @@ UniValue getpqcontact(const JSONRPCRequest& r){
 UniValue getpqaddress(const JSONRPCRequest& r){
     if(r.fHelp||r.params.size()>1)throw std::runtime_error("getpqaddress ( recovery_index ) (new one-time invoice if omitted; do not reuse recovered invoice)");
     try{auto* w=rpc_wallet(r);LOCK2(cs_main,w->cs_wallet);auto wallet=pqwallet(*w);uint64_t i=r.params.size()?index_param(r.params[0]):reserve_invoice(*w);
-        if(r.params.size())need(i<uint64_t(w->nOrderPosNext),"unreserved recovery index");
+        if(r.params.size())need(i<uint64_t(w->nPQInvoiceNext),"unreserved recovery index");
         UniValue out(UniValue::VOBJ);out.pushKV("index",int64_t(i));out.pushKV("address",HexStr(pw::encode_address(wallet.address(i).address)));return out;}
     catch(const std::exception& e){throw JSONRPCError(RPC_WALLET_ERROR,e.what());}
+}
+UniValue pqrestoreindex(const JSONRPCRequest& r){
+    if(r.fHelp||r.params.size()!=1)throw std::runtime_error("pqrestoreindex next_index (monotonic invoice high-water mark after seed restore)");
+    try{auto* w=rpc_wallet(r);LOCK2(cs_main,w->cs_wallet);auto n=atomic(r.params[0]);
+        need(n>=w->nPQInvoiceNext&&n<=MAX_SCAN,"invoice high-water mark must not decrease");
+        need(CWalletDB(w->strWalletFile).WritePQInvoiceNext(n),"persist invoice high-water mark");
+        w->nPQInvoiceNext=n;return int64_t(n);
+    }catch(const std::exception& e){throw JSONRPCError(RPC_WALLET_ERROR,e.what());}
 }
 UniValue pqrequestinvoice(const JSONRPCRequest& r){
     if(r.fHelp||r.params.size()!=2)throw std::runtime_error("pqrequestinvoice contact amount_atomic (keep returned ticket private)");
@@ -116,10 +129,10 @@ UniValue pqacceptinvoice(const JSONRPCRequest& r){
 UniValue getpqviewkey(const JSONRPCRequest& r){
     if(r.fHelp||r.params.size()!=0)throw std::runtime_error("getpqviewkey (exports privacy-sensitive viewing root and public invoice book, NOT spend keys)");
     try{auto* w=rpc_wallet(r);LOCK2(cs_main,w->cs_wallet);auto wallet=pqwallet(*w);auto v=wallet.view();
-        need(w->nOrderPosNext>=0&&w->nOrderPosNext<=MAX_SCAN,"view book limit");
+        need(w->nPQInvoiceNext<=MAX_SCAN,"view book limit");
         UniValue out(UniValue::VOBJ),book(UniValue::VARR);out.pushKV("view_root",HexStr(v.root));out.pushKV("chain",HexStr(v.chain));out.pushKV("suite",HexStr(v.suite));
-        for(uint64_t i=0;i<uint64_t(w->nOrderPosNext);++i){UniValue a(UniValue::VOBJ);a.pushKV("index",int64_t(i));a.pushKV("address",HexStr(pw::encode_address(wallet.address(i).address)));book.push_back(a);}
-        out.pushKV("book",book);memory_cleanse(v.root.data(),v.root.size());return out;}
+        for(uint64_t i=0;i<uint64_t(w->nPQInvoiceNext);++i){UniValue a(UniValue::VOBJ);a.pushKV("index",int64_t(i));a.pushKV("address",HexStr(pw::encode_address(wallet.address(i).address)));book.push_back(a);}
+        out.pushKV("book",book);out.pushKV("stealth_address",HexStr(pw::encode_address(wallet.stealth_address())));memory_cleanse(v.root.data(),v.root.size());return out;}
     catch(const std::exception& e){throw JSONRPCError(RPC_WALLET_ERROR,e.what());}
 }
 UniValue getpqpool(const JSONRPCRequest& r){
@@ -132,9 +145,9 @@ UniValue getpqpool(const JSONRPCRequest& r){
 UniValue listpqcoins(const JSONRPCRequest& r){
     if(r.fHelp||r.params.size()>1)throw std::runtime_error("listpqcoins ( scan_count ) (confirmed owned notes; unlocked mnemonic wallet)");
     try{auto* w=rpc_wallet(r);LOCK2(cs_main,w->cs_wallet);auto wallet=pqwallet(*w);auto p=current_pool();
-        auto count=r.params.size()?atomic(r.params[0]):uint64_t(w->nOrderPosNext);need(count<=MAX_SCAN,"scan limit");
+        auto count=r.params.size()?atomic(r.params[0]):uint64_t(w->nPQInvoiceNext);need(count<=MAX_SCAN,"scan limit");
         UniValue out(UniValue::VARR);for(auto& coin:scan_wallet(wallet,p,unsigned(count))){auto own=wallet.recover(coin);
-            UniValue a(UniValue::VOBJ);a.pushKV("index",int64_t(coin.index));a.pushKV("amount_atomic",int64_t(coin.opening.amount));
+            UniValue a(UniValue::VOBJ);if(coin.index==pw::STEALTH_INDEX){pq::Bytes key;for(auto x:coin.coin.key){key.push_back(uint8_t(x));key.push_back(uint8_t(x>>8));}a.pushKV("coin_key",HexStr(key));}else a.pushKV("index",int64_t(coin.index));a.pushKV("amount_atomic",int64_t(coin.opening.amount));
             a.pushKV("spent",p.state.tags.contains(suite().tag(own.secret)));out.push_back(a);}return out;}
     catch(const std::exception& e){throw JSONRPCError(RPC_WALLET_ERROR,e.what());}
 }
@@ -158,11 +171,13 @@ UniValue mintpq(const JSONRPCRequest& r){
     }catch(const std::exception& e){throw JSONRPCError(RPC_WALLET_ERROR,e.what());}
 }
 UniValue spendpq(const JSONRPCRequest& r){
-    if(r.fHelp||r.params.size()!=4)throw std::runtime_error("spendpq owned_index recipients_json transparent_exits_json fee_atomic (one input, exact amount)");
+    if(r.fHelp||r.params.size()!=4)throw std::runtime_error("spendpq owned_index_or_coin_key recipients_json transparent_exits_json fee_atomic (one input, exact amount)");
     try{auto* w=rpc_wallet(r);CMutableTransaction m;
         {LOCK2(cs_main,w->cs_wallet);auto p=current_pool();need(bool(p.carrier)&&p.state.coins.size()>=64,"pool not ready");
-        auto wallet=pqwallet(*w);auto index=index_param(r.params[0]);std::optional<pw::Received> selected;
-        for(auto& c:p.notes)if(auto a=wallet.scan(c,index)){need(!selected,"duplicate owned note");selected=std::move(a);}
+        auto wallet=pqwallet(*w);std::optional<pw::Received> selected;
+        auto selector=r.params[0].isStr()?r.params[0].get_str():r.params[0].getValStr();
+        if(selector.size()==512){auto bytes=ParseHexV(r.params[0],"coin key");pq::Coeffs key;for(size_t j=0;j<bytes.size();j+=2)key.push_back(uint16_t(bytes[j])|(uint16_t(bytes[j+1])<<8));for(auto& c:p.notes)if(c.key==key)selected=wallet.scan_stealth(c);}
+        else{auto index=index_param(r.params[0]);for(auto& c:p.notes)if(auto a=wallet.scan(c,index)){need(!selected,"duplicate owned note");selected=std::move(a);}}
         need(bool(selected),"owned coin not found");auto own=wallet.recover(*selected);auto tag=suite().tag(own.secret);need(!p.state.tags.contains(tag),"coin spent");
         auto i=std::find_if(p.state.coins.begin(),p.state.coins.end(),[&](auto& c){return c.key==own.coin.key&&c.commitment==own.coin.commitment;});need(i!=p.state.coins.end(),"coin not in pool");
         auto pos=size_t(i-p.state.coins.begin());pq::SpendPQ t;t.anchor=pc::root(chain(),p.state);t.fee=atomic(r.params[3]);t.cover_start=std::min(pos,p.state.coins.size()-64);t.cover_count=64;t.exits=exits(r.params[2]);
