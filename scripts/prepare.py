@@ -3,13 +3,14 @@
 import argparse
 import pathlib
 import shutil
+import sys
 import subprocess
 import tarfile
 import io
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIRO = "05f23848a3a40e508186788cd8bb6fe72ccf329c"
-LIB = "e6f0e0e78d5944edcd90c433e191266b9be95c58"
+LIB = "284d47712bd5855f8b92e08176b40eb371210705"
 CMAKE_BLOB = "9a9632ea58ec242acb8f2657b6d4bfb6fbbc1797"
 FILES = ("CMakeLists.txt", "LICENSE", "include", "src", "tests", "examples", "benchmarks", "experiments/native_bloom")
 
@@ -50,6 +51,7 @@ def main():
     shutil.copy2(ROOT / "integration/smoke.cpp", vendor / "firo_smoke.cpp")
     with cmake.open("ab") as f:
         f.write(b'\n# Spark PQ research-only build integration\ninclude("${CMAKE_CURRENT_SOURCE_DIR}/libsparkpq/host.cmake")\n')
+    subprocess.run([sys.executable, str(ROOT / "integration/node/patch.py"), str(dest)], check=True)
     print(f"Prepared {dest} at {FIRO}; no consensus or wallet changes.")
 
 if __name__ == "__main__":

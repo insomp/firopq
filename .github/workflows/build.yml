@@ -60,9 +60,9 @@ jobs:
             --toolchain "$PWD/build/firo/depends/$(build/firo/depends/config.guess)/toolchain.cmake" \
             -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=OFF -DBUILD_DAEMON=ON \
             -DBUILD_CLI=ON -DBUILD_TESTS=ON -DBUILD_SPARKPQ_RESEARCH=ON \
-            -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs" -DSPARKPQ_BUILD_DURABLE_STATE=OFF
+            -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs" -DSPARKPQ_BUILD_DURABLE_STATE=OFF -DBUILD_SPARKPQ_NODE_LAB=ON
       - name: Build and run research tests
-        run: cmake --build build/core --target sparkpq_firo_check sparkpq_firo_native_check sparkpq_bloom_funding_probe --parallel 2
+        run: cmake --build build/core --target sparkpq_firo_check sparkpq_firo_native_check sparkpq_bloom_funding_probe sparkpq_bloom_carrier_tool --parallel 2
       - name: Build full Firo daemon and CLI
         run: cmake --build build/core --target firod firo-cli --parallel 2
       - name: Check daemon and CLI
@@ -96,6 +96,18 @@ jobs:
           cp integration/migration_probe.py build/firo/qa/rpc-tests/
           cd build/firo/qa/rpc-tests
           python3 migration_probe.py --srcdir="$srcdir"
+      - name: Native PQ regtest consensus and chainstate
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FIROD="$PWD/build/core/bin/firod"
+          export FIROCLI="$PWD/build/core/bin/firo-cli"
+          export SPARKPQ_CARRIER_TOOL="$(find "$PWD/build/core" -type f -name sparkpq_bloom_carrier_tool -print -quit)"
+          test -x "$SPARKPQ_CARRIER_TOOL"
+          srcdir="$PWD/build/core/bin"
+          cp integration/node/regtest.py build/firo/qa/rpc-tests/pq_native_regtest.py
+          cd build/firo/qa/rpc-tests
+          python3 pq_native_regtest.py --srcdir="$srcdir"
   pq-wallet:
     runs-on: ubuntu-24.04
     container: debian:trixie

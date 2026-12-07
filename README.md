@@ -3,13 +3,13 @@
 **Research only — no post-quantum private spending, no production activation, and no real funds.** This repository is a pinned integration superproject, not a new consensus fork or a release of Firo Core.
 
 - Complete upstream Firo Core: `firo/`, pinned to [05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c).
-- Spark PQ library: `libsparkpq/`, pinned to [e6f0e0e](https://github.com/insomp/libsparkpq/commit/e6f0e0e78d5944edcd90c433e191266b9be95c58).
+- Spark PQ library: `libsparkpq/`, pinned to [284d477](https://github.com/insomp/libsparkpq/commit/284d47712bd5855f8b92e08176b40eb371210705).
 - Firo CMake integration is opt-in and builds a separate research executable, not a consensus verifier. The existing Firo daemon, wallet, chain parameters and legacy Spark formats are unchanged.
 
 ## Checkout and build (Linux)
 
 ```bash
-git clone -b research/bloom-wallet-state --recurse-submodules https://github.com/insomp/firopq.git
+git clone -b research/bloom-regtest --recurse-submodules https://github.com/insomp/firopq.git
 cd firopq
 git init --object-format=sha256 bloom-lrs
 git -C bloom-lrs remote add origin https://github.com/reubenyap/bloom-lrs.git
@@ -22,7 +22,7 @@ cmake -S build/firo -B build/core \
   --toolchain "$PWD/build/firo/depends/$(build/firo/depends/config.guess)/toolchain.cmake" \
   -DBUILD_GUI=OFF -DBUILD_DAEMON=ON -DBUILD_CLI=ON \
   -DBUILD_TESTS=ON -DBUILD_SPARKPQ_RESEARCH=ON \
-  -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs" -DSPARKPQ_BUILD_DURABLE_STATE=OFF
+  -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs" -DSPARKPQ_BUILD_DURABLE_STATE=OFF -DBUILD_SPARKPQ_NODE_LAB=ON
 cmake --build build/core --target firod firo-cli sparkpq_firo_check sparkpq_firo_native_check -j2
 ```
 
@@ -42,6 +42,9 @@ This branch content-pins the reviewed source of Reuben's upstream [BLOOM impleme
 This branch adds optional ML-KEM-768/AES-256-GCM one-time invoice addresses, view-only scans and deterministic recovery; canonical laboratory wire serialization, SQLite block journaling/replay and conflict staging; larger cover-depth support and exact integer verifier decisions. See [implementation details and limitations](https://github.com/insomp/libsparkpq/blob/research/bloom-wallet-state/docs/WALLET_STATE_RESEARCH.md). These components are NOT Firo consensus, reusable stealth addressing, or migration of real funds. The wallet also constructs complete lab MintPQ and SpendPQ transactions with fresh provider randomness, encrypted payments and change, and recipient recovery/redemption. The wallet requires OpenSSL 3.5+; it is built separately from the Firo depends toolchain.
  
 A separate regression probe exercises actual legacy Spark redemption to a confirmed transparent regtest UTXO, validates an experimental MintPQ proof with that observed amount, and tests normal UTXO consumption/reorg. It does NOT mint PQ coins on the Firo chain or atomically bridge the two systems.
+
+## Experimental native regtest node
+The opt-in `BUILD_SPARKPQ_NODE_LAB` flag adds transaction types 12/13 and mandatory pool-transition validation on regtest only. A single state carrier UTXO binds the amount and spent-tag state, so ordinary Firo UTXO writes, undo and mempool conflict handling apply atomically. Bootstrap uses height-1 coinbase vout 0, after maturity and DIP0003 activation. Requires all local peers to run this exact build; never connect to unmodified regtest or public networks. Use `pqcontext`, `pqcreateraw`, `pqinspect` plus the normal `signrawtransaction`/ `sendrawtransaction` commands. The standalone fixture tool uses publicly predictable secrets; not a real wallet. State is capped at 128 coins, 64-member rings, one private input, two outputs and 145000 bytes. See [carrier design](https://github.com/insomp/libsparkpq/blob/research/bloom-regtest/docs/REGTEST_CARRIER.md). Reusable addresses are interactive encrypted invoice contacts, not noninteractive stealth addresses. Native wallet DB and a reusable offline address design remain open. CI status must be checked.
 
 ## Status and remaining gates
 
