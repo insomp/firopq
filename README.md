@@ -3,13 +3,13 @@
 **Research only — no post-quantum private spending, no production activation, and no real funds.** This repository is a pinned integration superproject, not a new consensus fork or a release of Firo Core.
 
 - Complete upstream Firo Core: `firo/`, pinned to [05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c).
-- Spark PQ library: `libsparkpq/`, pinned to [2d651a9](https://github.com/insomp/libsparkpq/commit/2d651a93b9dd0bf5ed245c8de6585a143e9865bf).
+- Spark PQ library: `libsparkpq/`, pinned to [17cc6a3](https://github.com/insomp/libsparkpq/commit/17cc6a3cf1e4841e213f55e83cc192b6f7eaabcc).
 - Firo CMake integration is opt-in and builds a separate research executable, not a consensus verifier. The existing Firo daemon, wallet, chain parameters and legacy Spark formats are unchanged.
 
 ## Checkout and build (Linux)
 
 ```bash
-git clone -b research/bloom-native --recurse-submodules https://github.com/insomp/firopq.git
+git clone -b research/bloom-wallet-state --recurse-submodules https://github.com/insomp/firopq.git
 cd firopq
 git init --object-format=sha256 bloom-lrs
 git -C bloom-lrs remote add origin https://github.com/reubenyap/bloom-lrs.git
@@ -22,7 +22,7 @@ cmake -S build/firo -B build/core \
   --toolchain "$PWD/build/firo/depends/$(build/firo/depends/config.guess)/toolchain.cmake" \
   -DBUILD_GUI=OFF -DBUILD_DAEMON=ON -DBUILD_CLI=ON \
   -DBUILD_TESTS=ON -DBUILD_SPARKPQ_RESEARCH=ON \
-  -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs"
+  -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs" -DSPARKPQ_BUILD_DURABLE_STATE=OFF
 cmake --build build/core --target firod firo-cli sparkpq_firo_check sparkpq_firo_native_check -j2
 ```
 
@@ -38,6 +38,9 @@ Spark PQ targets arbitrary amounts in atomic FIRO units, as in current Spark. Th
 
 This branch content-pins the reviewed source of Reuben's upstream [BLOOM implementation](https://github.com/reubenyap/bloom-lrs/commit/dc348a1d8eacd739b6afbba37bd535acd6138988aba8d5c23d03d01aaa0073d5) as a separate operator/CI checkout. No upstream source is redistributed. The optional native experiment builds a local extension of the original recursive membership relation: augmented columns contain the original key, original amount commitment and a freshly blinded commitment to the same amount. The original tag is unchanged. A separate amount proof reuses the BLOOM proof machinery with exact bit/carry equations, rather than a second anonymous spend signature scheme. The native laboratory test generates and verifies actual proofs for mint, transfer and redemption with pre-authenticated funding fixtures. See [native experiment design and limitations](https://github.com/insomp/libsparkpq/blob/research/bloom-native/docs/NATIVE_BLOOM.md). Build and test status must be checked in CI. No daemon consensus/wallet modifications; no security claim.
 
+## Wallet, durable state and scaling experiment
+This branch adds optional ML-KEM-768/AES-256-GCM one-time invoice addresses, view-only scans and deterministic recovery; canonical laboratory wire serialization, SQLite block journaling/replay and conflict staging; larger cover-depth support and exact integer verifier decisions. See [implementation details and limitations](https://github.com/insomp/libsparkpq/blob/research/bloom-wallet-state/docs/WALLET_STATE_RESEARCH.md). These components are NOT Firo consensus, reusable stealth addressing, or migration of real funds. The wallet requires OpenSSL 3.5+; it is built separately from the Firo depends toolchain.
+ 
 ## Status and remaining gates
 
 The upstream BLOOM LRS and an experimental extended value relation are now included in the optional build path. They are not an audited or production-ready cryptographic provider. The test doubles are deliberately forgeable and must never be used for transactions or linked into the daemon. The research ledger is in-memory and cannot validate Firo blocks. The build workflow is provided for reproducibility; a passing full Firo build is not claimed until its results are verified.
