@@ -1,0 +1,40 @@
+name: Pinned FiroPQ integration
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  standalone:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: cmake -S libsparkpq -B build/lib -DSPARKPQ_BUILD_TESTS=ON
+      - run: cmake --build build/lib --parallel 2
+      - run: ctest --test-dir build/lib --output-on-failure
+  firo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install build prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build pkg-config curl bison python3 autoconf automake libtool gperf patch
+      - run: python3 scripts/prepare.py
+      - name: Build Firo depends
+        run: make -C build/firo/depends NO_QT=1 -j2
+      - name: Configure Firo
+        run: |
+          cmake -S build/firo -B build/core -G Ninja \
+            --toolchain "$PWD/build/firo/depends/$(build/firo/depends/config.guess)/toolchain.cmake" \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=OFF -DBUILD_DAEMON=ON \
+            -DBUILD_CLI=ON -DBUILD_TESTS=ON -DBUILD_SPARKPQ_RESEARCH=ON
+      - name: Build and run research tests
+        run: cmake --build build/core --target sparkpq_firo_check --parallel 2
+      - name: Build full Firo daemon and CLI
+        run: cmake --build build/core --target firod firo-cli --parallel 2
+      - name: Check daemon and CLI
+        run: |
+          build/core/bin/firod --version
+          build/core/bin/firo-cli --version

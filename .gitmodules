@@ -1,0 +1,6 @@
+[submodule "firo"]
+	path = firo
+	url = https://github.com/firoorg/firo.git
+[submodule "libsparkpq"]
+	path = libsparkpq
+	url = https://github.com/insomp/libsparkpq.git
