@@ -30,6 +30,8 @@ jobs:
         run: |
           build/lib/experiments/native_bloom/sparkpq_bloom_scale 2
           build/lib/experiments/native_bloom/sparkpq_bloom_scale 3
+          build/lib/experiments/native_bloom/sparkpq_bloom_scale 4 6442450944
+          build/lib/experiments/native_bloom/sparkpq_bloom_scale 5 6442450944
       - name: Independent shared-selector value proof reference
         run: cd libsparkpq/experiments/linked_value && python3 -m unittest -v
   firo:
@@ -60,7 +62,7 @@ jobs:
             -DBUILD_CLI=ON -DBUILD_TESTS=ON -DBUILD_SPARKPQ_RESEARCH=ON \
             -DSPARKPQ_BUILD_NATIVE_BLOOM=ON -DSPARKPQ_BLOOM_SOURCE_DIR="$PWD/bloom-lrs" -DSPARKPQ_BUILD_DURABLE_STATE=OFF
       - name: Build and run research tests
-        run: cmake --build build/core --target sparkpq_firo_check sparkpq_firo_native_check --parallel 2
+        run: cmake --build build/core --target sparkpq_firo_check sparkpq_firo_native_check sparkpq_bloom_funding_probe --parallel 2
       - name: Build full Firo daemon and CLI
         run: cmake --build build/core --target firod firo-cli --parallel 2
       - name: Check daemon and CLI
@@ -82,6 +84,18 @@ jobs:
             python3 "$test" --srcdir="$srcdir"
           done
           python3 txn_doublespend.py --mineblock --srcdir="$srcdir"
+      - name: Legacy Spark redemption and research MintPQ funding boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FIROD="$PWD/build/core/bin/firod"
+          export FIROCLI="$PWD/build/core/bin/firo-cli"
+          export SPARKPQ_FUNDING_PROBE="$(find "$PWD/build/core" -type f -name sparkpq_bloom_funding_probe -print -quit)"
+          test -x "$SPARKPQ_FUNDING_PROBE"
+          srcdir="$PWD/build/core/bin"
+          cp integration/migration_probe.py build/firo/qa/rpc-tests/
+          cd build/firo/qa/rpc-tests
+          python3 migration_probe.py --srcdir="$srcdir"
   pq-wallet:
     runs-on: ubuntu-24.04
     container: debian:trixie

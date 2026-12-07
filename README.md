@@ -3,7 +3,7 @@
 **Research only — no post-quantum private spending, no production activation, and no real funds.** This repository is a pinned integration superproject, not a new consensus fork or a release of Firo Core.
 
 - Complete upstream Firo Core: `firo/`, pinned to [05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c).
-- Spark PQ library: `libsparkpq/`, pinned to [17cc6a3](https://github.com/insomp/libsparkpq/commit/17cc6a3cf1e4841e213f55e83cc192b6f7eaabcc).
+- Spark PQ library: `libsparkpq/`, pinned to [31f9e25](https://github.com/insomp/libsparkpq/commit/31f9e25c8dae55eb24f1a9202cd6fa1537059e22).
 - Firo CMake integration is opt-in and builds a separate research executable, not a consensus verifier. The existing Firo daemon, wallet, chain parameters and legacy Spark formats are unchanged.
 
 ## Checkout and build (Linux)
@@ -41,6 +41,8 @@ This branch content-pins the reviewed source of Reuben's upstream [BLOOM impleme
 ## Wallet, durable state and scaling experiment
 This branch adds optional ML-KEM-768/AES-256-GCM one-time invoice addresses, view-only scans and deterministic recovery; canonical laboratory wire serialization, SQLite block journaling/replay and conflict staging; larger cover-depth support and exact integer verifier decisions. See [implementation details and limitations](https://github.com/insomp/libsparkpq/blob/research/bloom-wallet-state/docs/WALLET_STATE_RESEARCH.md). These components are NOT Firo consensus, reusable stealth addressing, or migration of real funds. The wallet requires OpenSSL 3.5+; it is built separately from the Firo depends toolchain.
  
+A separate regression probe exercises actual legacy Spark redemption to a confirmed transparent regtest UTXO, validates an experimental MintPQ proof with that observed amount, and tests normal UTXO consumption/reorg. It does NOT mint PQ coins on the Firo chain or atomically bridge the two systems.
+
 ## Status and remaining gates
 
 The upstream BLOOM LRS and an experimental extended value relation are now included in the optional build path. They are not an audited or production-ready cryptographic provider. The test doubles are deliberately forgeable and must never be used for transactions or linked into the daemon. The research ledger is in-memory and cannot validate Firo blocks. The build workflow is provided for reproducibility; a passing full Firo build is not claimed until its results are verified.
