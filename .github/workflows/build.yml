@@ -12,6 +12,8 @@ jobs:
       - run: cmake -S libsparkpq -B build/lib -DSPARKPQ_BUILD_TESTS=ON
       - run: cmake --build build/lib --parallel 2
       - run: ctest --test-dir build/lib --output-on-failure
+      - name: Independent shared-selector value proof reference
+        run: cd libsparkpq/experiments/linked_value && python3 -m unittest -v
   firo:
     runs-on: ubuntu-24.04
     timeout-minutes: 180

@@ -9,7 +9,7 @@ import io
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIRO = "05f23848a3a40e508186788cd8bb6fe72ccf329c"
-LIB = "ea21fae871c8bbd0a5e67cc4f74cd61d1ec6ba1a"
+LIB = "4a8940121f1a5c9616fe6ff5c74c97beb9679cb0"
 CMAKE_BLOB = "9a9632ea58ec242acb8f2657b6d4bfb6fbbc1797"
 FILES = ("CMakeLists.txt", "LICENSE", "include", "src", "tests", "examples", "benchmarks")
 

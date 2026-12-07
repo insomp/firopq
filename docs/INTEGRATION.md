@@ -19,3 +19,5 @@ This superproject pins the entire upstream Firo source and the Spark PQ research
 No activation height, production network switch, wallet RPC, or private transaction command has been added. Research output is not a usable privacy coin.
 
 The pinned arbitrary-amount research model replaces fixed denomination pools. The current host smoke and state-transition tests do not test genuine BLOOM, linked amount proofs or real PQ transactions. See the revised README and library protocol documentation.
+
+The current pin requires the explicit selector-aware BLOOM interface. CI also runs the independent Python value-proof experiment; it has no production parameter set or Firo adapter and cannot authorize a spend. Existing Firo node and consensus paths remain unchanged.

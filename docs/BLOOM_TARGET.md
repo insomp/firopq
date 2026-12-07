@@ -28,3 +28,7 @@ The exact extension's full paper (or authoritative algorithms and test vectors) 
 ## Arbitrary-amount Spark PQ
 
 The main path now uses value-independent cover sets with one-time keys and opaque amount commitments. BLOOM remains the sole intended anonymous spend signature; additional PQ value proofs must establish ranges, integer conservation and the same hidden selected coin and secret as BLOOM. No denomination pools or alternative ring signatures. See the [revised protocol](https://github.com/insomp/libsparkpq/blob/research/bloom-confidential/docs/PQ_OPERATIONS.md). Both cryptographic providers remain unimplemented; no Firo consensus activation.
+
+## Explicit shared-selector commitment
+
+Each input now carries a commitment D to the hidden selector. The C++ pool requires a selector-aware BLOOM verifier; signing D as message bytes alone is insufficient. A separate Python value-proof experiment demonstrates the candidate integer and commitment relations, not the BLOOM extension or a secure composed protocol. See [design and measured limits](https://github.com/insomp/libsparkpq/blob/research/bloom-shared-selector/docs/SHARED_SELECTOR.md).
