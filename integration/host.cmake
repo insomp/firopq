@@ -10,7 +10,8 @@ if(BUILD_SPARKPQ_RESEARCH)
   add_custom_target(sparkpq_firo_check
     COMMAND $<TARGET_FILE:sparkpq_tests>
     COMMAND $<TARGET_FILE:sparkpq_research_tests>
+    COMMAND $<TARGET_FILE:sparkpq_pqpool_tests>
     COMMAND $<TARGET_FILE:sparkpq_firo_smoke>
-    DEPENDS sparkpq_tests sparkpq_research_tests sparkpq_firo_smoke
+    DEPENDS sparkpq_tests sparkpq_research_tests sparkpq_pqpool_tests sparkpq_firo_smoke
     USES_TERMINAL VERBATIM)
 endif()

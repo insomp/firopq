@@ -23,3 +23,7 @@ Preserve historical Spark formats. Bind proof statements to the canonical transa
 CI first builds the pinned library, then the actual Firo dependency tree and opt-in host test, then firod and firo-cli. Existing upstream regression scripts exercise standard Spark mint/spend, batching, transaction lookup, wallet, mempool reorg and double-spend behavior. These validate preservation of existing Firo operations only; none demonstrates PQ spending or the security of the new LRS.
 
 The exact extension's full paper (or authoritative algorithms and test vectors) is still required to complete the actual backend.
+
+## BLOOM-only transaction operations
+
+The main development path now includes a denomination-pool laboratory model, allowing amount conservation without an additional hidden-amount proof or alternative ring signature. `MintPQ` uses authenticated funding fixtures; `SpendPQ` checks BLOOM-style membership/tag provider results, binds all outputs and fees, and rejects duplicate tags globally across denomination rings. No genuine BLOOM provider is available and no actual Firo consensus operation is enabled. See the [full design](https://github.com/insomp/libsparkpq/blob/research/bloom-pq-operations/docs/PQ_OPERATIONS.md).
