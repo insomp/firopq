@@ -9,9 +9,9 @@ import io
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIRO = "05f23848a3a40e508186788cd8bb6fe72ccf329c"
-LIB = "4a8940121f1a5c9616fe6ff5c74c97beb9679cb0"
+LIB = "2d651a93b9dd0bf5ed245c8de6585a143e9865bf"
 CMAKE_BLOB = "9a9632ea58ec242acb8f2657b6d4bfb6fbbc1797"
-FILES = ("CMakeLists.txt", "LICENSE", "include", "src", "tests", "examples", "benchmarks")
+FILES = ("CMakeLists.txt", "LICENSE", "include", "src", "tests", "examples", "benchmarks", "experiments/native_bloom")
 
 def git(cwd, *args):
     return subprocess.check_output(["git", "-C", str(cwd), *args], text=True).strip()
