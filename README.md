@@ -66,3 +66,7 @@ The offline suite supports sending to a reusable address while the recipient is 
 - `pqcontext`, `pqcreateraw`, `pqinspect`: version-2 public carrier tools.
 
 Build with the pinned dependencies and flags in the CI workflow. Use fresh isolated regtest data directories and mnemonic wallets. This variant increases ONLY the experimental regtest block weight ceiling to 4,000,000 and PQ payload ceiling to 900,000 bytes; the 2 MB serialized block limit remains. Ordinary network limits are unchanged. All peers must run the same experimental version. No public testnet, mainnet, GUI, automatic coin selection, production security, or reusable-address anonymity proof is claimed. Run the two-node integration test using the exact command in the workflow. The test stops the recipient daemon during two payments and verifies restart recovery, view scan, spend, redemption, replay rejection and reorg. Check the workflow result, not merely existence of the test.
+
+## Joint asset and authorization lab
+
+The regtest-only `pqverifyjointlab` RPC checks the standalone two-asset, two-input/two-output balance and authorization proof. See [the complete manual and regression instructions](docs/JOINT_LAB_RPC.md). The ledger, wallet, and existing payment RPCs still use the earlier offline suite. See the linked libsparkpq research note for remaining protocol work.

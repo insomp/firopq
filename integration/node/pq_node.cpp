@@ -11,6 +11,7 @@
 #include "utilstrencodings.h"
 #include "validation.h"
 #include <carrier.hpp>
+#include <joint_asset_lab.hpp>
 #include <algorithm>
 #include <stdexcept>
 #ifdef SPARKPQ_NATIVE_WALLET
@@ -101,6 +102,26 @@ UniValue pqinspect(const JSONRPCRequest& r){
  std::visit([&](auto& tx){for(auto& c:tx.coins){UniValue v(UniValue::VOBJ);pq::Bytes key,cm;for(auto x:c.key){key.push_back(uint8_t(x));key.push_back(uint8_t(x>>8));}for(auto x:c.commitment){cm.push_back(uint8_t(x));cm.push_back(uint8_t(x>>8));}v.pushKV("key",HexStr(key));v.pushKV("commitment",HexStr(cm));v.pushKV("note",HexStr(c.note));coins.push_back(v);}},t.op);
  out.pushKV("coins",coins);return out;}catch(const std::exception& e){throw JSONRPCError(RPC_INVALID_PARAMETER,e.what());}
 }
+// Verification of a standalone research statement. This does not admit a
+// transaction or consult/update the wallet or the coin pool.
+UniValue pqverifyjointlab(const JSONRPCRequest& r) {
+ if (r.fHelp || r.params.size()!=2)
+  throw std::runtime_error("pqverifyjointlab \"statement_hex\" \"proof_hex\" (regtest only, standalone proof)");
+ if (!enabled()) throw JSONRPCError(RPC_INVALID_REQUEST,"PQ research is regtest only");
+ namespace joint = sparkpq::joint_lab;
+ if (!r.params[0].isStr() || !r.params[1].isStr() ||
+     r.params[0].get_str().size()!=2*joint::statement_bytes ||
+     r.params[1].get_str().size()>2*joint::proof_limit)
+  throw JSONRPCError(RPC_INVALID_PARAMETER,"joint laboratory field length");
+ const auto statement=ParseHexV(r.params[0],"statement_hex");
+ const auto proof=ParseHexV(r.params[1],"proof_hex");
+ UniValue result(UniValue::VOBJ);
+ result.pushKV("valid",UniValue(joint::verify(statement,proof)));
+ result.pushKV("statement_bytes",int(statement.size()));
+ result.pushKV("proof_bytes",int(proof.size()));
+ result.pushKV("scope",std::string("standalone-research"));
+ return result;
+}
 #ifdef SPARKPQ_NATIVE_WALLET
 #include "pq_wallet.inc"
 #endif
@@ -130,7 +151,7 @@ bool CheckInputs(const CTransaction& tx,CValidationState& state,const CCoinsView
  }catch(const std::exception& e){return state.DoS(100,false,REJECT_INVALID,"pq-invalid-transition",false,e.what());}
 }
 void RegisterRPC(CRPCTable& table){
- static const CRPCCommand cmd[]={{"rawtransactions","pqcontext",&pqcontext,true,{"outpoints"}},{"rawtransactions","pqcreateraw",&pqcreateraw,true,{"outpoints","payload"}},{"rawtransactions","pqinspect",&pqinspect,true,{"payload"}}
+ static const CRPCCommand cmd[]={{"rawtransactions","pqverifyjointlab",&pqverifyjointlab,true,{"statement_hex","proof_hex"}},{"rawtransactions","pqcontext",&pqcontext,true,{"outpoints"}},{"rawtransactions","pqcreateraw",&pqcreateraw,true,{"outpoints","payload"}},{"rawtransactions","pqinspect",&pqinspect,true,{"payload"}}
 #ifdef SPARKPQ_NATIVE_WALLET
  ,{"wallet","getpqaddress",&getpqaddress,true,{}}
  ,{"wallet","scanpqview",&scanpqview,true,{"address","view_root"}}

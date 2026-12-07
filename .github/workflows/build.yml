@@ -69,7 +69,7 @@ jobs:
           test -x "$testbin"
           "$testbin" --prove
       - name: Build full Firo daemon and CLI
-        run: cmake --build build/core --target firod firo-cli --parallel 2
+        run: cmake --build build/core --target firod firo-cli sparkpq_joint_asset_lab_tool --parallel 2
       - name: Check daemon and CLI
         run: |
           build/core/bin/firod --version
@@ -77,6 +77,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Joint proof public verification RPC
+        run: python3 integration/node/joint_lab_rpc.py --bin build/core/bin --results build/joint-lab-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: joint-lab-rpc-results
+          path: |
+            build/joint-lab-results/benchmark.csv
+            build/joint-lab-results/rpc.csv
       - name: Native offline recipient two-node regtest
         shell: bash
         run: |
