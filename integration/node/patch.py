@@ -21,7 +21,7 @@ replace("validation.cpp","        if (!Consensus::CheckTxInputs(tx, state, input
 replace("evo/specialtx.cpp",'    case TRANSACTION_ALIAS:', '#ifdef SPARKPQ_NODE_LAB\n    case TRANSACTION_MINT_PQ:\n    case TRANSACTION_SPEND_PQ:\n        return Params().NetworkIDString() == "regtest";\n#endif\n    case TRANSACTION_ALIAS:',3)
 replace("rpc/register.h","    RegisterRawTransactionRPCCommands(tableRPC);","    RegisterRawTransactionRPCCommands(tableRPC);\n#ifdef SPARKPQ_NODE_LAB\n    pqnode::RegisterRPC(tableRPC);\n#endif")
 replace("rpc/register.h",'class CRPCTable;','class CRPCTable;\n#ifdef SPARKPQ_NODE_LAB\nnamespace pqnode { void RegisterRPC(CRPCTable&); }\n#endif')
-for name in ("pq_node.h","pq_node.cpp"):
+for name in ("pq_node.h","pq_node.cpp","pq_wallet.inc"):
     shutil.copyfile(here/name,src/name)
 with (src/"CMakeLists.txt").open("a") as f:
     f.write('''\noption(BUILD_SPARKPQ_NODE_LAB "Enable incompatible isolated regtest PQ pool" OFF)
@@ -33,5 +33,9 @@ if(BUILD_SPARKPQ_NODE_LAB)
   target_link_libraries(firo_node PRIVATE sparkpq_bloom_experiment)
   # RegisterAllCoreRPCCommands is inline, invoked from init.cpp.
   target_compile_definitions(firo_node PRIVATE SPARKPQ_NODE_LAB)
+  if(TARGET sparkpq_bloom_wallet AND TARGET firo_wallet)
+    target_link_libraries(firo_node PRIVATE sparkpq_bloom_wallet)
+    target_compile_definitions(firo_node PRIVATE SPARKPQ_NATIVE_WALLET)
+  endif()
 endif()
 ''')

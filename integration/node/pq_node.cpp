@@ -12,6 +12,19 @@
 #include <carrier.hpp>
 #include <algorithm>
 #include <stdexcept>
+#ifdef SPARKPQ_NATIVE_WALLET
+#include "base58.h"
+#include "chain.h"
+#include "primitives/block.h"
+#include "crypto/sha256.h"
+#include "support/cleanse.h"
+#include "wallet/wallet.h"
+#include "wallet/walletdb.h"
+#include "wallet/rpcwallet.h"
+#include <wallet.hpp>
+#include <optional>
+#include <type_traits>
+#endif
 
 namespace pqnode {
 namespace pq=sparkpq::native_bloom;
@@ -84,6 +97,9 @@ UniValue pqinspect(const JSONRPCRequest& r){
  std::visit([&](auto& tx){for(auto& c:tx.coins){UniValue v(UniValue::VOBJ);pq::Bytes key,cm;for(auto x:c.key){key.push_back(uint8_t(x));key.push_back(uint8_t(x>>8));}for(auto x:c.commitment){cm.push_back(uint8_t(x));cm.push_back(uint8_t(x>>8));}v.pushKV("key",HexStr(key));v.pushKV("commitment",HexStr(cm));v.pushKV("note",HexStr(c.note));coins.push_back(v);}},t.op);
  out.pushKV("coins",coins);return out;}catch(const std::exception& e){throw JSONRPCError(RPC_INVALID_PARAMETER,e.what());}
 }
+#ifdef SPARKPQ_NATIVE_WALLET
+#include "pq_wallet.inc"
+#endif
 }
 bool enabled(){return Params().NetworkIDString()=="regtest";}
 bool CheckShape(const CTransaction& tx,CValidationState& state){
@@ -108,7 +124,21 @@ bool CheckInputs(const CTransaction& tx,CValidationState& state,const CCoinsView
  }catch(const std::exception& e){return state.DoS(100,false,REJECT_INVALID,"pq-invalid-transition",false,e.what());}
 }
 void RegisterRPC(CRPCTable& table){
- static const CRPCCommand cmd[]={{"rawtransactions","pqcontext",&pqcontext,true,{"outpoints"}},{"rawtransactions","pqcreateraw",&pqcreateraw,true,{"outpoints","payload"}},{"rawtransactions","pqinspect",&pqinspect,true,{"payload"}}};
+ static const CRPCCommand cmd[]={{"rawtransactions","pqcontext",&pqcontext,true,{"outpoints"}},{"rawtransactions","pqcreateraw",&pqcreateraw,true,{"outpoints","payload"}},{"rawtransactions","pqinspect",&pqinspect,true,{"payload"}}
+#ifdef SPARKPQ_NATIVE_WALLET
+ ,{"wallet","getpqcontact",&getpqcontact,true,{}}
+ ,{"wallet","getpqaddress",&getpqaddress,true,{"index"}}
+ ,{"wallet","pqrequestinvoice",&pqrequestinvoice,true,{"contact","amount_atomic"}}
+ ,{"wallet","pqreplyinvoice",&pqreplyinvoice,true,{"request"}}
+ ,{"wallet","pqacceptinvoice",&pqacceptinvoice,true,{"request","reply_key","amount_atomic","response"}}
+ ,{"wallet","getpqviewkey",&getpqviewkey,true,{}}
+ ,{"wallet","getpqpool",&getpqpool,true,{}}
+ ,{"wallet","listpqcoins",&listpqcoins,true,{"scan_count"}}
+ ,{"wallet","getpqbalance",&getpqbalance,true,{"scan_count"}}
+ ,{"wallet","mintpq",&mintpq,true,{"funding","recipients","fee_atomic"}}
+ ,{"wallet","spendpq",&spendpq,true,{"index","recipients","exits","fee_atomic"}}
+#endif
+ };
  for(auto& c:cmd)table.appendCommand(c.name,&c);
 }
 }

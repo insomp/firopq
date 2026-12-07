@@ -13,16 +13,18 @@ from test_framework.util import assert_equal
 class MigrationBoundaryTest(BitcoinTestFramework):
     def __init__(self):
         super().__init__()
-        self.num_nodes = 1
+        self.num_nodes = 4
         self.setup_clean_chain = False
 
     def run_test(self):
         n = self.nodes[0]
         assert_equal(n.getblockchaininfo()["chain"], "regtest")
-        n.generate(401)
+        n.generate(501)
+        self.sync_all()
         spark = n.getsparkdefaultaddress()[0]
         n.mintspark({spark: {"amount": 5, "memo": "PQ migration boundary test"}})
-        n.generate(2)
+        n.generate(6)
+        self.sync_all()
         address = n.getnewaddress()
         value = Decimal("1.23456789")
         txid = n.spendspark({address: {"amount": value, "subtractFee": False}})

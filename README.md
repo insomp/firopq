@@ -3,7 +3,7 @@
 **Research only — no post-quantum private spending, no production activation, and no real funds.** This repository is a pinned integration superproject, not a new consensus fork or a release of Firo Core.
 
 - Complete upstream Firo Core: `firo/`, pinned to [05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c).
-- Spark PQ library: `libsparkpq/`, pinned to [284d477](https://github.com/insomp/libsparkpq/commit/284d47712bd5855f8b92e08176b40eb371210705).
+- Spark PQ library: `libsparkpq/`, pinned to [c293bd0](https://github.com/insomp/libsparkpq/commit/c293bd094838381d43b4c56c95a2105a5aafcb69).
 - Firo CMake integration is opt-in and builds a separate research executable, not a consensus verifier. The existing Firo daemon, wallet, chain parameters and legacy Spark formats are unchanged.
 
 ## Checkout and build (Linux)
@@ -51,3 +51,6 @@ The opt-in `BUILD_SPARKPQ_NODE_LAB` flag adds transaction types 12/13 and mandat
 The upstream BLOOM LRS and an experimental extended value relation are now included in the optional build path. They are not an audited or production-ready cryptographic provider. The test doubles are deliberately forgeable and must never be used for transactions or linked into the daemon. The research ledger is in-memory and cannot validate Firo blocks. The build workflow is provided for reproducibility; a passing full Firo build is not claimed until its results are verified.
 
 Firo and libsparkpq retain their MIT licenses; the separate BLOOM checkout has no explicit license file at the pin, so confirm the applicable license and permissions before distribution. See [integration design](docs/INTEGRATION.md) for activation blockers and boundaries.
+
+### Native wallet RPCs (experimental)
+The node wallet derives PQ roots from the unlocked Firo mnemonic seed, reserves invoice indices in the wallet database, scans the active chain for encrypted notes and checks the carrier's spent-tag set. It adds getpqcontact, getpqaddress, pqrequestinvoice, pqreplyinvoice, pqacceptinvoice, getpqviewkey, getpqpool, listpqcoins, getpqbalance, mintpq and spendpq. All amounts are integer atomic units. The optional native wallet requires a separate static liboqs 0.15.0 installation, built with ML-KEM-768 only and OQS_USE_OPENSSL=OFF, passed as SPARKPQ_OQS_ROOT together with SPARKPQ_BUILD_PQ_WALLET=ON. Firo's OpenSSL 1.1.1 continues to provide AES-GCM and HMAC. The standalone OpenSSL 3.5 wallet remains supported. The node uses a mnemonic wallet; use -usemnemonic=1 at creation. Scan and invoice index cap is 4096, chain scan cap 10000 blocks. No native GUI. Native wallet and node tests must pass before the branch can be considered usable for isolated regtest.
