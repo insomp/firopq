@@ -11,7 +11,10 @@
 ```bash
 git clone -b research/bloom-native --recurse-submodules https://github.com/insomp/firopq.git
 cd firopq
-git clone https://github.com/reubenyap/bloom-lrs.git
+git init --object-format=sha256 bloom-lrs
+git -C bloom-lrs remote add origin https://github.com/reubenyap/bloom-lrs.git
+git -C bloom-lrs fetch --depth=1 origin dc348a1d8eacd739b6afbba37bd535acd6138988aba8d5c23d03d01aaa0073d5
+git -C bloom-lrs checkout --detach FETCH_HEAD
 python3 libsparkpq/experiments/native_bloom/prepare.py bloom-lrs --check
 python3 scripts/prepare.py
 make -C build/firo/depends NO_QT=1 -j2
