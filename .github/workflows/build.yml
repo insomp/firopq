@@ -38,3 +38,18 @@ jobs:
         run: |
           build/core/bin/firod --version
           build/core/bin/firo-cli --version
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Existing Firo regtest operations (not PQ)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FIROD="$PWD/build/core/bin/firod"
+          export FIROCLI="$PWD/build/core/bin/firo-cli"
+          srcdir="$PWD/build/core/bin"
+          cd build/firo/qa/rpc-tests
+          for test in spark_mint.py spark_mintspend.py spark_batching.py spark_spend_gettransaction.py wallet.py mempool_reorg.py; do
+            python3 "$test" --srcdir="$srcdir"
+          done
+          python3 txn_doublespend.py --mineblock --srcdir="$srcdir"
