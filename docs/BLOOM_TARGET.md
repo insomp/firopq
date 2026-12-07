@@ -23,3 +23,7 @@ Preserve historical Spark formats. Bind proof statements to the canonical transa
 CI first builds the pinned library, then the actual Firo dependency tree and opt-in host test, then firod and firo-cli. Existing upstream regression scripts exercise standard Spark mint/spend, batching, transaction lookup, wallet, mempool reorg and double-spend behavior. These validate preservation of existing Firo operations only; none demonstrates PQ spending or the security of the new LRS.
 
 The exact extension's full paper (or authoritative algorithms and test vectors) is still required to complete the actual backend.
+
+## Separate experimental reference
+
+The independent Stern-style backend on this branch exercises the candidate relation with actual cryptographic commitments and proofs, but is not the BLOOM construction. Its toy parameters are insecure and its proof size is linear. It is a laboratory reference only, not a replacement for the target construction. The full exact specification is still required for BLOOM compatibility.

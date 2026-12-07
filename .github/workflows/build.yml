@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - run: cmake -S libsparkpq -B build/lib -DSPARKPQ_BUILD_TESTS=ON
+      - run: cmake -S libsparkpq -B build/lib -DSPARKPQ_BUILD_TESTS=ON -DSPARKPQ_BUILD_STERN_EXPERIMENT=ON
       - run: cmake --build build/lib --parallel 2
       - run: ctest --test-dir build/lib --output-on-failure
   firo:
