@@ -4,12 +4,17 @@ permissions:
   contents: read
 jobs:
   source-access:
-    runs-on: >-
-      ${{ fromJSON(github.repository == 'insomp/firopq' && github.event.repository.private == true &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/research/packed-joint-threshold') &&
-      ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch') &&
-      vars.RESEARCH_RUNNER_ENABLED == 'true' &&
-      format('["self-hosted","linux","x64","firopq-research-linux","firopq-kvm-primary","research-run-{0}-{1}"]', github.run_id, github.run_attempt) || '"ubuntu-latest"') }}
+    if: >-
+      ${{ github.repository == 'insomp/firopq' && github.event.repository.private == true &&
+      ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - firopq-research-linux
+      - firopq-kvm-primary
+      - research-run-${{ github.run_id }}-${{ github.run_attempt }}
     outputs:
       firo: ${{ steps.pins.outputs.firo }}
       libsparkpq: ${{ steps.pins.outputs.libsparkpq }}
@@ -44,12 +49,17 @@ jobs:
           done
   standalone:
     needs: source-access
-    runs-on: >-
-      ${{ fromJSON(github.repository == 'insomp/firopq' && github.event.repository.private == true &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/research/packed-joint-threshold') &&
-      ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch') &&
-      vars.RESEARCH_RUNNER_ENABLED == 'true' &&
-      format('["self-hosted","linux","x64","firopq-research-linux","firopq-kvm-primary","research-run-{0}-{1}"]', github.run_id, github.run_attempt) || '"ubuntu-24.04"') }}
+    if: >-
+      ${{ github.repository == 'insomp/firopq' && github.event.repository.private == true &&
+      ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - firopq-research-linux
+      - firopq-kvm-primary
+      - research-run-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Check out the integration source
         uses: actions/checkout@v4
@@ -70,12 +80,17 @@ jobs:
         run: cd libsparkpq/experiments/linked_value && python3 -m unittest -v
   firo:
     needs: source-access
-    runs-on: >-
-      ${{ fromJSON(github.repository == 'insomp/firopq' && github.event.repository.private == true &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/research/packed-joint-threshold') &&
-      ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch') &&
-      vars.RESEARCH_RUNNER_ENABLED == 'true' &&
-      format('["self-hosted","linux","x64","firopq-research-linux","firopq-kvm-primary","research-run-{0}-{1}"]', github.run_id, github.run_attempt) || '"ubuntu-24.04"') }}
+    if: >-
+      ${{ github.repository == 'insomp/firopq' && github.event.repository.private == true &&
+      ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - firopq-research-linux
+      - firopq-kvm-primary
+      - research-run-${{ github.run_id }}-${{ github.run_attempt }}
     timeout-minutes: 180
     steps:
       - name: Check out the integration source
