@@ -38,6 +38,8 @@ python3.11 integration/node/shielded_three_asset_regtest.py --srcdir="$PWD/build
 5. Pass the hex-encoded frame to `pqasset6raw`. Submit its raw transaction via `sendrawtransaction` and mine it. Both RPCs accept their large hex argument from standard input using `firo-cli -regtest -stdin`. Consult the confirmed `pqasset6pool` again before drafting a subsequent transfer.
 6. Recover a receipt with `open CHAIN WALLET NOTE NEW_OPENING`. To share viewing access, use `export-ivk CHAIN WALLET IVK_FILE` or `export-fvk CHAIN WALLET FVK_FILE`. The `scan CHAIN VIEW_FILE NOTE` command reports the address index, asset and amount. A full view can also compute the note's packed tag and compare it to the chain's spent set.
 
+Viewing keys include a snapshot of the receiving indices issued by the wallet. Export a new incoming or full viewing key after publishing another address to let its holder scan that index. A previously exported key continues to recognize its earlier issued indices. To recover an older wallet whose address registry predates this format, reissue its known nonzero child indices using `address` and export fresh viewing keys.
+
 ## Funded results
 
 | Signing pair and action | Funded history | Proof body | Signed frame | Firo transaction | Both validators |
@@ -49,6 +51,8 @@ python3.11 integration/node/shielded_three_asset_regtest.py --srcdir="$PWD/build
 Bob's incoming viewing key recovered 0.99 FIRO, 60 test USDC and 80 test USDT across published address indices 0 and 7. Alice recovered 40 test USDC in change. Bob's full viewing key computed all three tags before he spent the receipts. His return payment left 0.98 FIRO in the carrier. Each node disconnected the return block, recovered the exact post-A/B carrier and spent set, then reconnected the block and recovered 11 notes and six spent tags. [Per-transaction measurements and controls](regtest.json)
 
 A second pair of fresh nodes reproduced the funded transfers, double-spend rejection, viewing-key results and disconnect/reconnect checks. An ordinary transparent transaction also attempted to spend the PQC6 carrier and both nodes rejected it with `pq-carrier-spend`. [Independent repeat](repeat.json)
+
+The issued-address regression exported both viewing capabilities before and after Bob published child 7. All four exports recognized the funded FIRO receipt at child 0. The new snapshots also recognized the funded USDC receipt at child 7, while the old snapshots rejected it. Both nodes confirmed A/B and B/C, rejected the fresh A/C double-spend, and independently disconnected and restored the B/C block. [Funded issued-address test](issued-address-regtest.json)
 
 The two-node test kept a funded PQC5 carrier on the same chain and rejected a PQC6 spend against its outpoint. A separate replay started with the block files from a previous-version daemon that had mined two PQC5 payments. The upgraded daemon reindexed all 504 blocks. The tip, serialized UTXO-set hash, v5 pool root, all 11 note records, all six spent tags and the 0.98 FIRO reserve matched. PQC6 had zero notes on that history. [Reindex results](legacy-reindex.json)
 

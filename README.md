@@ -10,7 +10,7 @@ The experimental regtest daemon supports two offline payments to a shared two-of
 
 [Funded two-node benchmark](docs/threshold-funded/README.md) · [Manual RPC commands](docs/PRIVATE_THRESHOLD_REGTEST.md) · [Benchmarks and research paper](https://github.com/insomp/libsparkpq/tree/research/joint-assets-threshold/docs/threshold-funded)
 
-The upstream core is pinned to [firoorg/firo 05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c). The funded build uses [insomp/libsparkpq d9396737](https://github.com/insomp/libsparkpq/commit/d93967372d428f95a518c41f10cc707726cda0c3). The new transaction types activate only in the opt-in research build on regtest.
+The upstream core is pinned to [firoorg/firo 05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c). The funded build uses [insomp/libsparkpq 00fca205](https://github.com/insomp/libsparkpq/commit/00fca205e534bafa2fc96429fac014c0724c6ef0). The new transaction types activate only in the opt-in research build on regtest.
 
 ## Checkout and build (Linux)
 

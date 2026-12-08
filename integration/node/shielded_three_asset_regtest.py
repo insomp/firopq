@@ -226,6 +226,9 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
                 command(self.wallet,"init",chain,wallet,addr)
             alice_child,bob_child=alice_address,bob_address
             if self.version==6:
+                old_views=(self.private/"bob-before-7.ivk",self.private/"bob-before-7.fvk")
+                for mode,path in zip(("export-ivk","export-fvk"),old_views):
+                    command(self.wallet,mode,chain,bob,path)
                 alice_child,bob_child=self.private/"alice-1.addr",self.private/"bob-7.addr"
                 for wallet,first,index,child in ((alice,alice_address,1,alice_child),(bob,bob_address,7,bob_child)):
                     command(self.wallet,"address",chain,wallet,index,child)
@@ -339,6 +342,14 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
             ac["transaction_bytes"]=len(bytes.fromhex(conflict))
             assert_equal(paid,self.same_state())
             if self.version==6:
+                # These exported capabilities predate child 7. Both still
+                # recover the same wallet's confirmed receipts at child 0.
+                for view in old_views:
+                    old=json.loads(command(self.wallet,"scan",chain,view,ledger1/"note-3.bin").stdout)
+                    assert_equal((old["address_index"],old["asset"],old["amount"]),(0,0,99_000_000))
+                    command(self.wallet,"scan",chain,view,ledger1/"note-4.bin",success=False)
+                self.controls["issued_address_snapshots"]={"before_export":[0],"after_export":[0,7],
+                    "scan_before_issuance_refused_child":7,"view_types":["IVK","FVK"]}
                 observed_tags=[]
                 for i,child in ((3,0),(4,7),(6,0)):
                     note=ledger1/f"note-{i}.bin"
