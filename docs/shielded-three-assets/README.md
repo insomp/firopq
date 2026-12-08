@@ -29,6 +29,8 @@ The test keeps the recipient wallets unavailable while creating their incoming p
 
 The AC candidate passed public proof verification at the updated root and produced the same three nullifiers as AB. Both validators rejected it with `pq-asset-duplicate-tag`. A missing second approval prevented signing. The nodes also rejected a substituted USDC output and a changed FIRO fee. Disconnecting the BC block restored the post-AB reserve, note history and spent tags. Reconsidering it restored the final 0.98 FIRO reserve, 11 historical notes and six spent tags on both nodes. [Raw measurements, transaction IDs and rejection reasons](regtest.json)
 
+A second run from a fresh chain reproduced both confirmations, both duplicate-tag rejections and both nodes’ disconnect/reconnect results. At 2²⁴ distinct headers the median proof grew to 270,112 bytes and the median shielded frame to 281,128 bytes. That population used three wallet notes and 16,777,213 deterministic synthetic headers. [Full-scale measurements](https://github.com/insomp/libsparkpq/blob/aa4e6dbb71588520864816b94b857c1351f51be3/docs/shielded-three-assets/scale.md)
+
 ## RPC and wallet interfaces
 
 | Operation | Interface |
@@ -40,4 +42,4 @@ The AC candidate passed public proof verification at the updated root and produc
 | Create a reusable receiving address or recover an encrypted opening | `sparkpq_shielded_wallet_tool init` and `open` |
 | Prepare a payment, review and approve the intent, and run the two signing devices | `sparkpq_shielded_transfer_tool draft`, `review`, `approve` and `sign` |
 
-The [functional test](../../integration/node/shielded_three_asset_regtest.py) supplies complete arguments and examples, including multi-hundred-kilobyte frames sent over RPC. The physical signers in this experiment are simulated by separate OS processes and key directories on one host. [Proof relation and security limits](https://github.com/insomp/libsparkpq/blob/1668bc82ec3d0d4de3718a1b65407e433dda6fa7/docs/shielded-three-assets/README.md)
+The [functional test](../../integration/node/shielded_three_asset_regtest.py) supplies complete arguments and examples, including multi-hundred-kilobyte frames sent over RPC. The two signing devices run as separate OS processes with separate key directories on one host. [Proof relation and security limits](https://github.com/insomp/libsparkpq/blob/1668bc82ec3d0d4de3718a1b65407e433dda6fa7/docs/shielded-three-assets/README.md)

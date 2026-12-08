@@ -17,7 +17,9 @@ An independent hosted build of commit `21873aa` repeated the test on fresh nodes
 
 The Firo carrier allows ten funded notes per pool. The separate large-population size benchmark measures 2²⁴ different headers, of which two hold funds. The formal parameter and sign-response gaps remain open. [Library benchmark and security audit](https://github.com/insomp/libsparkpq/blob/research/packed-joint-threshold/docs/packed-joint/paper-optimization.md)
 
-## Multi-asset status and next funded test
+## Earlier multi-asset experiment
+
+The subsequent research carrier completes a shielded three-asset transfer with independent signing processes and on-chain proof verification. [Implementation and two-node results](../shielded-three-assets/README.md)
 
 The funded carrier redeems a fixed denomination in regtest FIRO. The separate `pqverifyjointlab` RPC checks two inputs, two outputs and two fixed asset classes. It verifies each asset's integer balance independently and charges the public fee to the FIRO class. The fixture generator holds the selected signing keys in one process. The asset proof has no funded membership check or spent tag.
 

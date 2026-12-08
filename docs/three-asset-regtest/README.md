@@ -16,7 +16,7 @@ Both Firo nodes rejected a conflicting signed spend of the confirmed inputs. The
 
 ## What the test establishes
 
-Each test issuer consumes a designated one-time outpoint. Its genesis record binds the mock asset, amount, receiving script and intended PQ policy. Firo enforces the native input signatures, UTXO uniqueness and FIRO amounts. Each overlay client independently validates the two mock assets using the public sidecar and its trusted genesis records. The test discloses asset types, amounts, openings and addresses. The proof fixture keeps the three test signing keys in one process. The shielded, consensus-enforced SparkPQ carrier still handles FIRO only.
+Each test issuer consumes a designated one-time outpoint. Its genesis record binds the mock asset, amount, receiving script and intended PQ policy. Firo enforces the native input signatures, UTXO uniqueness and FIRO amounts. Each overlay client independently validates the two mock assets using the public sidecar and its trusted genesis records. The test discloses asset types, amounts, openings and addresses. The proof fixture keeps the three test signing keys in one process. A subsequent regtest carrier implements shielded payments in all three assets with two independent signers. [Consensus-enforced transfer](../shielded-three-assets/README.md)
 
 ## Reproduce
 
