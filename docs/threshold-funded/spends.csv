@@ -1,0 +1,4 @@
+ring_notes,proof_member_bytes,approval0_bytes,approval1_bytes,wire_bytes,device_ms,member_ms,prove_ms,verify_ms,tag,case,previous_root,admission_ms,firo_transaction_bytes,block_delivery,result
+2,680045,24283,24309,729325,148.097,2601.7,2754.69,2229.79,6a762b1079824210c37e8738d14b2bb78a863d856a27057b7959f1bedf440c7f,AB,4fc741cfed07695b037dc432005a6e2e7e2265c3fb855ebe245a0a92ef2c3065,2266.234,734656,peer,confirmed
+2,680018,24287,24297,729290,138.554,5627.03,5770.51,2228.33,6a762b1079824210c37e8738d14b2bb78a863d856a27057b7959f1bedf440c7f,AC-retry,b4ecbe5dc5252f4abb47bcbb5befc78a161cc7bc67cf96bd6b6a298dfff3da2a,2267.301,734877,unmined,pq-threshold-duplicate-tag
+2,680008,24313,24284,729293,110.554,2590.83,2706.26,2223.27,4e7be5fb234db0c3ede08a2a7e33417267faa8025fa2bb4bbe04b7d8011fe88c,BC,b4ecbe5dc5252f4abb47bcbb5befc78a161cc7bc67cf96bd6b6a298dfff3da2a,2236.047,734880,submitblock,confirmed

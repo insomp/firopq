@@ -2,7 +2,7 @@
 
 The experimental regtest daemon supports two offline payments to a shared two-of-three address, private selection of a funded note, and a public per-note tag that blocks a second redemption. Each deposit is 1 regtest FIRO. The spending pair approves a transparent payout and fee. The research branch also contains the earlier single-signer carrier and standalone joint-asset proof.
 
-[Funded test and manual RPC commands](docs/PRIVATE_THRESHOLD_REGTEST.md) · [Benchmarks and research paper](https://github.com/insomp/libsparkpq/tree/research/joint-assets-threshold/docs/threshold-funded)
+[Funded two-node benchmark](docs/threshold-funded/README.md) · [Manual RPC commands](docs/PRIVATE_THRESHOLD_REGTEST.md) · [Benchmarks and research paper](https://github.com/insomp/libsparkpq/tree/research/joint-assets-threshold/docs/threshold-funded)
 
 The upstream core is pinned to [firoorg/firo 05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c). The funded build uses [insomp/libsparkpq 2a67f733](https://github.com/insomp/libsparkpq/commit/2a67f7339cd8a71d753c1288125609c52992872c). The new transaction types activate only in the opt-in research build on regtest.
 

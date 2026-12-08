@@ -2,6 +2,8 @@
 
 On isolated regtest, v3 locks ordinary FIRO in one pool UTXO. Each deposit pays one FIRO into the pool and each redemption pays one FIRO less its fee to a transparent destination. Spending the common pool outpoint leaves the choice of funded note inside the proof. The verifier checks two independent approvals and the note membership proof before testing the public spend tag against confirmed history. The protocol supports up to ten actual funded records in this experiment.
 
+[Measured funding and spend results](threshold-funded/README.md) · [Successful two-node test](https://github.com/insomp/firopq/actions/runs/47981360700)
+
 ## Reproduce the funded benchmark
 
 Follow the [Linux build instructions](JOINT_LAB_RPC.md) on the `research/joint-assets-threshold` branch, including the pinned libsparkpq and BLOOM sources and the research wallet build options. Build the new signer and run the isolated experiment:
