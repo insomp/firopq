@@ -8,8 +8,8 @@ COPY build-source.sh /build-source.sh
 RUN --mount=type=bind,source=prepared,target=/run/pinned-inputs,ro sh /build-source.sh
 
 FROM ubuntu:24.04
-LABEL org.opencontainers.image.revision="d62ab8b5f9c4b2cf3620e31f87e0b0048fa9f4c9" \
-      org.firopq.libsparkpq.revision="00fca205e534bafa2fc96429fac014c0724c6ef0"
+LABEL org.opencontainers.image.revision="5d52c63a0ce19bbb60f0dda7e9f3bd90f931fb1a" \
+      org.firopq.libsparkpq.revision="ef8049057a91af243dcd6a16ee65d738edea8fdd"
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 firo \

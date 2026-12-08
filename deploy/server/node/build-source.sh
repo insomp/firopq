@@ -3,9 +3,9 @@
 set -eu
 export LC_ALL=C
 jobs=2
-firopq=d62ab8b5f9c4b2cf3620e31f87e0b0048fa9f4c9
+firopq=5d52c63a0ce19bbb60f0dda7e9f3bd90f931fb1a
 firo=05f23848a3a40e508186788cd8bb6fe72ccf329c
-spark=00fca205e534bafa2fc96429fac014c0724c6ef0
+spark=ef8049057a91af243dcd6a16ee65d738edea8fdd
 bloom=dc348a1d8eacd739b6afbba37bd535acd6138988aba8d5c23d03d01aaa0073d5
 oqs=97f6b86b1b6d109cfd43cf276ae39c2e776aed80
 

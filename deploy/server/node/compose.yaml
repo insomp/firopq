@@ -2,7 +2,7 @@ name: firopq-regtest
 services:
   node:
     pull_policy: never
-    image: firopq-regtest:v6-d62ab8b
+    image: firopq-regtest:v6-5d52c63
     user: "10001:10001"
     network_mode: none
     restart: unless-stopped

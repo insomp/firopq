@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-image=firopq-regtest:v6-d62ab8b
+image=firopq-regtest:v6-5d52c63
 compose() { docker compose -f "$dir/compose.yaml" "$@"; }
 build_image() (
     umask 077
@@ -14,7 +14,7 @@ build_image() (
     DOCKER_BUILDKIT=1 docker build --tag "$image" "$context"
 )
 ready_image() {
-    expected='d62ab8b5f9c4b2cf3620e31f87e0b0048fa9f4c9 00fca205e534bafa2fc96429fac014c0724c6ef0'
+    expected='5d52c63a0ce19bbb60f0dda7e9f3bd90f931fb1a ef8049057a91af243dcd6a16ee65d738edea8fdd'
     format='{{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "org.firopq.libsparkpq.revision"}}'
     actual=$(docker image inspect --format "$format" "$image" 2>/dev/null) || return 1
     test "$actual" = "$expected"

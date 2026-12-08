@@ -11,9 +11,9 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-FIROPQ = "d62ab8b5f9c4b2cf3620e31f87e0b0048fa9f4c9"
+FIROPQ = "5d52c63a0ce19bbb60f0dda7e9f3bd90f931fb1a"
 FIRO = "05f23848a3a40e508186788cd8bb6fe72ccf329c"
-LIB = "00fca205e534bafa2fc96429fac014c0724c6ef0"
+LIB = "ef8049057a91af243dcd6a16ee65d738edea8fdd"
 
 
 def checkout(dest, repo, pin, env_name, default, private):

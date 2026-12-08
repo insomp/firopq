@@ -28,7 +28,7 @@ Run `up` again to resume from the locally tagged image. Use `"$node" build` to e
 
 ## Shielded wallet and RPCs
 
-The runtime image contains `sparkpq_shielded_wallet_v6_tool` for addresses, encrypted notes and viewing keys, and `sparkpq_shielded_transfer_v6_tool` for proof drafting, approval, signing and verification. `pqasset6pool` reads the confirmed v6 state. `pqasset6bootstrap` funds its three fixed test issuances; `pqasset6raw` builds a candidate transaction from a shielded transfer frame. The chain, asset issuance and coins belong to this regtest.
+The runtime image contains `sparkpq_shielded_wallet_v6_tool` for addresses, encrypted notes and viewing keys, and `sparkpq_shielded_transfer_v6_tool` for proof drafting, approval, signing and verification. `pqasset6pool` reads the confirmed v6 state. `pqasset6bootstrap BUNDLE_HEX FIRO_ATOMS USDC_ATOMS USDT_ATOMS` funds three notes with the quantities supplied by the issuer. Run it once on a fresh pool. An already funded volume retains its balances and can make variable-amount payments. `pqasset6raw` builds a candidate transaction from a signed shielded transfer frame. [Wallet and funding example](../../../docs/shielded-v6/README.md#wallet-and-rpc-procedure) The chain, asset issuance and coins belong to this regtest.
 
 ```sh
 "$node" rpc help pqasset6bootstrap
@@ -41,7 +41,7 @@ Use a recipient’s exported address for offline payment. To keep locally create
 
 ## Source and verification
 
-The host verifies FiroPQ `d62ab8b5f9c4b2cf3620e31f87e0b0048fa9f4c9` and its gitlinks for upstream Firo `05f23848a3a40e508186788cd8bb6fe72ccf329c` and libsparkpq `00fca205e534bafa2fc96429fac014c0724c6ef0`. It checks out those exact commits in a private temporary directory and executes the pinned project's preparation script. The Docker build context contains the resulting source archive, its SHA-256 checksum and the service recipes. Preparation excludes Git metadata. Host authentication stays outside the context, Docker arguments and image environment.
+The host verifies FiroPQ `5d52c63a0ce19bbb60f0dda7e9f3bd90f931fb1a` and its gitlinks for upstream Firo `05f23848a3a40e508186788cd8bb6fe72ccf329c` and libsparkpq `ef8049057a91af243dcd6a16ee65d738edea8fdd`. It checks out those exact commits in a private temporary directory and executes the pinned project's preparation script. The Docker build context contains the resulting source archive, its SHA-256 checksum and the service recipes. Preparation excludes Git metadata. Host authentication stays outside the context, Docker arguments and image environment.
 
 BuildKit mounts that archive read-only for compilation. The build checks the pinned BLOOM and liboqs revisions and the reviewed BLOOM source manifest, then uses Firo's depends toolchain and the same daemon, CLI and v6 wallet targets as CI. It removes the extracted sources before the build step finishes. The runtime stage copies the four executables and the revision manifest. System packages come from Ubuntu 24.04 repositories. Treat the Docker build context and local build cache as private repository material.
 
@@ -52,3 +52,5 @@ python3 deploy/server/node/test-source-inputs.py
 ```
 
 Compose v2.39.4 validated the local image policy and isolated service configuration. Host-side source preparation produced an archive from the three exact local Git commits. An inventory check and SHA-256 verification confirmed the expected source and absence of Git metadata. A missing private checkout with no authenticated GitHub CLI failed before downloading private source. A non-root native Linux smoke test exercised the start and verification scripts with locally built v6 binaries. It confirmed a three-note bootstrap, stopped at height 502, restarted, and recovered the same chain tip, shielded state and native wallet address. The daemon had one loopback RPC listener and zero P2P listeners. This test environment had no Docker daemon available to build or start the resulting image.
+
+A second native service test funded one FIRO atom, 18,446,744,073,709,551,615 test USDC atoms and one test USDT atom. After restarting at height 502 it recovered the same tip, three notes, reserve and native wallet address. [Variable-amount restart](../../../docs/shielded-v6/variable-funding-restart.json)
