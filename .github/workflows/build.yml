@@ -109,7 +109,31 @@ jobs:
           srcdir="$PWD/build/core/bin"
           cp integration/node/threshold_regtest.py build/firo/qa/rpc-tests/pq_threshold_regtest.py
           cd build/firo/qa/rpc-tests
-          python3 pq_threshold_regtest.py --srcdir="$srcdir"
+          if python3 pq_threshold_regtest.py --srcdir="$srcdir" >"$RUNNER_TEMP/pq-threshold-regtest.log" 2>&1; then
+            grep -E '^(THRESHOLD_RESULT |PASS two funded)' "$RUNNER_TEMP/pq-threshold-regtest.log"
+          else
+            python3 - "$RUNNER_TEMP/pq-threshold-regtest.log" "$GITHUB_WORKSPACE/build/threshold-failure.txt" <<'PY'
+          from collections import deque
+          from pathlib import Path
+          import re
+          import sys
+
+          keep = re.compile(r'Traceback|^\s*File |(?:Error|Exception)\b|Assertion failed|RPC error|timed out', re.I)
+          long_token = re.compile(r'[A-Za-z0-9+/_=.-]{40,}')
+          with open(sys.argv[1], errors="replace") as log:
+              lines = deque((long_token.sub("[redacted]", line).rstrip()[:400]
+                             for line in log if keep.search(line)), maxlen=24)
+          diagnostic = "\n".join(lines) or "Threshold regtest failed without a Python traceback."
+          Path(sys.argv[2]).write_text(diagnostic + "\n")
+          print(diagnostic)
+          PY
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: failure() && hashFiles('build/threshold-failure.txt') != ''
+        with:
+          name: threshold-regtest-failure
+          path: build/threshold-failure.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

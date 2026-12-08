@@ -80,6 +80,7 @@ class ThresholdRegtest(BitcoinTestFramework):
             assert_equal(decoded["vin"][0]["txid"], old["txid"])
             assert_equal(decoded["vin"][0]["vout"], old["vout"])
             before_mempool = second.getrawmempool()
+            delivery = "unmined"
             start = time.monotonic()
             if duplicate:
                 try:
@@ -98,16 +99,32 @@ class ThresholdRegtest(BitcoinTestFramework):
                 txid = second.sendrawtransaction(raw)
                 ms = 1000*(time.monotonic()-start)
                 assert txid in second.getrawmempool()
-                second.generate(1)
+                block_hash, = second.generate(1)
+                assert txid in second.getblock(block_hash)["tx"]
+                # Submit the exact mined bytes to the other validator. A peer may
+                # already have validated the same block through normal relay.
+                peer_tip = first.waitforblockheight(second.getblockcount(), 5000)
+                delivery = "peer" if peer_tip["hash"] == block_hash else "submitblock"
+                mined_block = second.getblock(block_hash, 0)
+                submitted = first.submitblock(mined_block)
+                if submitted not in (None, "duplicate"):
+                    raise AssertionError(f"Block validation rejected {case}: {submitted}, "
+                                         f"prior peer height {peer_tip['height']}, peers {len(first.getpeerinfo())}")
+                assert_equal(first.getbestblockhash(), block_hash)
+                assert_equal(second.getbestblockhash(), block_hash)
                 self.sync_all()
-                assert_equal(int(Decimal(str(second.gettxout(txid,1,False)["value"]))*PRINCIPAL),PRINCIPAL-EXIT_FEE)
+                for node in (first, second):
+                    payout = node.gettxout(txid, 1, False)
+                    assert_equal(int(Decimal(str(payout["value"]))*PRINCIPAL), PRINCIPAL-EXIT_FEE)
+                    assert_equal(payout["scriptPubKey"]["hex"], script)
+                    assert_equal(node.gettxout(old["txid"], old["vout"], False), None)
                 updated = second.pqthresholdpool()
                 assert_equal(updated, first.pqthresholdpool())
                 assert_equal(updated["pool_atomic"], old["pool_atomic"]-PRINCIPAL)
                 assert_equal(set(updated["tags"]), set(old["tags"]) | {row["tag"]})
                 reason = "confirmed"
             row.update(case=case, previous_root=old["root"], admission_ms=round(ms,3),
-                       firo_transaction_bytes=size, result=reason)
+                       firo_transaction_bytes=size, block_delivery=delivery, result=reason)
             print("THRESHOLD_RESULT "+json.dumps(row,sort_keys=True),flush=True)
             return row
 
