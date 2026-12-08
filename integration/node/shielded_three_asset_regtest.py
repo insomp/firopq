@@ -154,6 +154,8 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
         return opening
 
     def rpc(self, node, method, *args):
+        if self.shared and method == "raw":
+            return node.pqasset7raw(*args)
         return getattr(node, ("pqasset6" if self.version == 6 else "pqasset") + method)(*args)
 
     def same_state(self):
@@ -185,29 +187,34 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
         require(current["root"] != previous["root"], "successful transfer preserved previous state root")
         return added
 
-    def authorize(self, state, ledger, wallet, slots, indices, outputs, name, missing_device=False):
+    def authorize(self, state, ledger, wallet, slots, indices, outputs, name, missing_device=False, prover=None):
+        prover = self.prover if prover is None else prover
         draft, frame = self.private / (name+".draft"), self.private / (name+".frame")
         args = [state["chain"], state["root"], state["prevout_id"], FEE, wallet,
                 *slots, ",".join(map(str,indices)), ledger, outputs, draft]
-        digest = command(self.prover, "draft", *args).stdout.strip()
+        digest = command(prover, "draft", *args).stdout.strip()
         require(len(bytes.fromhex(digest)) == 32, "invalid operator review digest")
         for n, slot in enumerate(slots):
             # Reopen the complete plan (including amounts, recipients' encrypted
             # notes, public state, fee and local openings) before each approval.
-            assert_equal(command(self.prover, "review", *args).stdout.strip(), digest)
-            command(self.prover, "approve", wallet/f"device-{slot}", digest)
+            assert_equal(command(prover, "review", *args).stdout.strip(), digest)
+            command(prover, "approve", wallet/f"device-{slot}", digest)
             if n == 0 and missing_device:
-                missing = command(self.prover, "sign", *args, frame, success=False)
+                missing = command(prover, "sign", *args, frame, success=False)
                 require(not frame.exists(), "one signer created a spend frame")
                 self.controls["one_signer"] = missing.stderr.strip()[-320:]
         start = time.monotonic()
-        stats = json.loads(command(self.prover, "sign", *args, frame).stdout)
+        stats = json.loads(command(prover, "sign", *args, frame).stdout)
         stats["prover_wall_ms"] = round(1000*(time.monotonic()-start), 3)
         check_start = time.monotonic()
-        command(self.prover,"verify",state["chain"],state["root"],state["prevout_id"],ledger,frame)
+        command(prover,"verify",state["chain"],state["root"],state["prevout_id"],ledger,frame)
         stats["verifier_wall_ms"] = round(1000*(time.monotonic()-check_start), 3)
-        details = json.loads(command(self.prover,"inspect",frame).stdout)
+        details = json.loads(command(prover,"inspect",frame).stdout)
         assert_equal(details["fee"], FEE)
+        if self.shared and prover == self.prover:
+            assert_equal(frame.read_bytes()[:4], b"S3T3")
+            assert_equal(len(details["membership_bytes"]), 1)
+            require(details["membership_bytes"][0] > 0, "empty joint input proof")
         assert_equal(stats["frame_bytes"], frame.stat().st_size)
         stats.update(case=name, signer_slots=list(slots), previous_root=state["root"], **details)
         return frame.read_bytes(), stats
@@ -227,7 +234,17 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
         corrupted = frame[:-1] + bytes([frame[-1] ^ 1])
         self.controls["changed_proof"] = self.reject_raw(self.replace_in_payload(raw, frame, corrupted),
                                                         "pq-invalid-asset-transition")
-        assert_equal(frame[:4], b"S3T2" if self.version == 6 else b"S3T1")
+        assert_equal(frame[:4], b"S3T3" if self.shared else (b"S3T2" if self.version == 6 else b"S3T1"))
+        if self.shared:
+            tx = FromHex(CTransaction(), raw)
+            assert_equal(tx.nType, 24)
+            assert_equal(tx.vExtraPayload[:4], b"PQA\x04")
+            tx.nType = 23
+            self.controls["new_payload_in_old_type"] = self.reject_raw(ToHex(tx), "pq-invalid-asset-transition")
+            tx.vExtraPayload = b"PQA\x02" + tx.vExtraPayload[4:]
+            self.controls["shared_frame_in_old_payload"] = self.reject_raw(ToHex(tx), "pq-invalid-asset-transition")
+            tx.nType = 24
+            self.controls["old_payload_in_new_type"] = self.reject_raw(ToHex(tx), "pq-invalid-asset-transition")
         assert_equal(int.from_bytes(frame[4:12], "little"), FEE)
         altered_fee = frame[:4]+(FEE+1).to_bytes(8,"little")+frame[12:]
         self.controls["altered_proved_native_fee"] = self.reject_raw(
@@ -240,6 +257,12 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
     def run_test(self):
         self.version = int(os.environ.get("SHIELDED_SUITE_VERSION", "5"))
         require(self.version in (5,6),"unknown shielded suite")
+        self.proof_version = int(os.environ.get("SHIELDED_PROOF_VERSION", str(self.version)))
+        require(self.proof_version == self.version or (self.version, self.proof_version) == (6,7),
+                "unknown proof version for wallet suite")
+        self.shared = self.proof_version == 7
+        if self.shared:
+            self.v6_prover = Path(os.environ["SHIELDED_V6_TRANSFER_TOOL"]).resolve()
         mode=os.environ.get("SHIELDED_ISSUANCE","explicit" if self.version==6 else "fixed")
         require(mode in ("fixed","explicit") and (self.version==6 or mode=="fixed"),"invalid issuance mode")
         self.explicit = mode=="explicit"
@@ -303,8 +326,8 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
             genesis_terms=[(alice_address,i,amount) for i,amount in enumerate(self.issuance)]
             genesis=self.make_notes(self.private/"issuance",chain,genesis_terms,issuance=True)
             bundle=b"".join(genesis)
-            # Wrong denominations/order must be refused even by a wallet
-            # controlling the consensus-designated issuance outpoint.
+            # Moving USDC and USDT commitments into the wrong issuance slots
+            # must fail even when the wallet controls the funding outpoint.
             self.controls["wrong_issuance_commitment"]=self.reject_issuance(genesis[0]+genesis[2]+genesis[1])
             if self.version==6:
                 forged=bytearray(genesis[0])
@@ -381,6 +404,7 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
                    (alice_address,1,alice_change),(bob_address,2,usdt)]
             outputs_dir=self.private/"outputs"
             outputs=self.make_notes(outputs_dir,chain,terms)
+            require(not bob.exists() and bob_parked.is_dir(),"recipient wallet came online before AB sent")
             frame,ab=self.authorize(funded,ledger0,alice,(0,1),(0,1,2),outputs_dir,"AB",missing_device=True)
             raw=self.rpc(issuer,"raw",frame.hex())
             self.controls_before_spend(funded,raw,frame,outputs,bob_address,bob_usdc)
@@ -401,7 +425,20 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
                     {issuer.getnewaddress():Decimal(native-FEE)/COIN})
                 self.controls["ordinary_carrier_spend"]=self.reject_raw(ordinary,"pq-carrier-spend")
             before=issuer.gettxout(funded["txid"],funded["vout"],False)
+            if self.shared:
+                # A second authorized pair can form a different proof against
+                # this state while both nodes are still at the funding block.
+                pending,pending_stats=self.authorize(funded,ledger0,alice,(0,2),(0,1,2),outputs_dir,"AC-pending")
+                assert_equal(pending_stats["tags"],ab["tags"])
+                pending_raw=self.rpc(peer,"raw",pending.hex())
+                require(pending_raw != raw,"alternate pair produced the same transaction")
             txid=peer.sendrawtransaction(raw)
+            if self.shared:
+                # Explicitly submit to each validator; test policy can suppress
+                # relay for the large research transactions.
+                if txid not in issuer.getrawmempool():
+                    assert_equal(issuer.sendrawtransaction(raw),txid)
+                self.controls["alternate_pair_pending"]=self.reject_raw(pending_raw,"txn-mempool-conflict")
             self.confirm(peer,txid)
             paid=self.same_state()
             assert_equal(self.check_state(funded,paid,outputs,FEE,txid),set(ab["tags"]))
@@ -421,6 +458,12 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
             conflict=self.rpc(peer,"raw",retry.hex())
             self.controls["AC_fresh_conflict"]=self.reject_raw(conflict,"pq-asset-duplicate-tag")
             ac["transaction_bytes"]=len(bytes.fromhex(conflict))
+            if self.shared:
+                old,old_stats=self.authorize(paid,ledger1,alice,(0,2),(0,1,2),retry_dir,
+                                             "v6-after-shared",prover=self.v6_prover)
+                assert_equal(old_stats["tags"],ab["tags"])
+                self.controls["v6_after_shared_spend"]=self.reject_raw(peer.pqasset6raw(old.hex()),
+                                                                      "pq-asset-duplicate-tag")
             assert_equal(paid,self.same_state())
             if self.version==6:
                 # These exported capabilities predate child 7. Both still
@@ -456,6 +499,7 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
                             (alice_address,1,bob_usdc-first_return_usdc),(alice_address,2,usdt)]
             returned_dir=self.private/"return"
             returned_notes=self.make_notes(returned_dir,chain,returned_terms)
+            require(not alice.exists() and alice_parked.is_dir(),"recipient wallet came online before BC sent")
             follow,bc=self.authorize(paid,ledger1,bob,(1,2),(3,4,6),returned_dir,"BC-return")
             if self.version==6:
                 assert_equal(observed_tags,bc["tags"])
@@ -498,6 +542,58 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
                 for node in self.nodes:
                     assert_equal(node.pqassetpool(),self.legacy)
                     assert_equal(atoms(node.gettxout(self.legacy["txid"],0,False)["value"]),COIN)
+            if self.shared:
+                # Confirm a historical-format spend on the same carrier. A
+                # freshly proven v7 retry must see the same three spent tags.
+                indices=(7,9,10)
+                back_usdc=bob_usdc-first_return_usdc
+                extra_terms=[(bob_address,0,native-3*FEE),(bob_child,1,back_usdc-1),
+                             (alice_address,1,1),(bob_address,2,usdt)]
+                extra_dir=self.private/"cross-version-outputs"
+                extra_notes=self.make_notes(extra_dir,chain,extra_terms)
+                old,old_stats=self.authorize(final,ledger2,alice,(0,1),indices,extra_dir,
+                                              "confirmed-v6",prover=self.v6_prover)
+                old_raw=issuer.pqasset6raw(old.hex())
+                old_txid=issuer.sendrawtransaction(old_raw)
+                self.confirm(issuer,old_txid)
+                mixed=self.same_state()
+                assert_equal(self.check_state(final,mixed,extra_notes,FEE,old_txid),set(old_stats["tags"]))
+                ledger3=self.private/"ledger3"
+                self.export_notes(mixed,ledger3)
+                mixed_retry_dir=self.private/"mixed-retry-outputs"
+                self.make_notes(mixed_retry_dir,chain,extra_terms)
+                again,again_stats=self.authorize(mixed,ledger3,alice,(1,2),indices,mixed_retry_dir,"shared-after-v6")
+                assert_equal(again_stats["tags"],old_stats["tags"])
+                self.controls["shared_after_v6_spend"]=self.reject_raw(peer.pqasset7raw(again.hex()),
+                                                                      "pq-asset-duplicate-tag")
+                assert_equal(mixed,self.same_state())
+                # The small three- and seven-note histories use a base case.
+                # With 15 distinct funded notes, this accepted spend also
+                # exercises the shared recursion on each node.
+                deep_terms=[(alice_address,0,native-4*FEE),(alice_child,1,back_usdc-2),
+                            (bob_address,1,1),(alice_address,2,usdt)]
+                deep_dir=self.private/"recursive-return"
+                deep_notes=self.make_notes(deep_dir,chain,deep_terms)
+                deep,depth_stats=self.authorize(mixed,ledger3,bob,(0,2),(11,12,14),deep_dir,"AC-recursive")
+                deep_raw=peer.pqasset7raw(deep.hex())
+                deep_txid=peer.sendrawtransaction(deep_raw)
+                self.confirm(peer,deep_txid)
+                final=self.same_state()
+                assert_equal(self.check_state(mixed,final,deep_notes,FEE,deep_txid),set(depth_stats["tags"]))
+                depth_stats.update(txid=deep_txid,transaction_bytes=len(bytes.fromhex(deep_raw)),
+                                   funded_headers=len(mixed["notes"]))
+                ledger4=self.private/"ledger4"
+                self.export_notes(final,ledger4)
+                deep_retry_dir=self.private/"recursive-retry-outputs"
+                self.make_notes(deep_retry_dir,chain,deep_terms)
+                replay,replay_stats=self.authorize(final,ledger4,bob,(0,1),(11,12,14),deep_retry_dir,"AB-recursive-retry")
+                assert_equal(replay_stats["tags"],depth_stats["tags"])
+                replay_raw=issuer.pqasset7raw(replay.hex())
+                self.controls["recursive_fresh_pair_conflict"]=self.reject_raw(replay_raw,"pq-asset-duplicate-tag")
+                replay_stats.update(funded_headers=len(final["notes"]),transaction_bytes=len(bytes.fromhex(replay_raw)))
+                assert_equal(final,self.same_state())
+                self.controls["mixed_history"]={"confirmed_v6":old_txid,"confirmed_shared":[txid,next_tx,deep_txid],
+                                               "historical_notes":len(final["notes"]),"spent_tags":len(final["tags"])}
             report={"suite_version":self.version,"issuance_mode":mode,"bootstrap_payload_version":version,
                     "bootstrap_txid":receipt,"bootstrap_native_atoms":native,"bootstrap_fee_atoms":FEE,
                     "bootstrap_source_atoms":source_atoms,"bootstrap_change_atoms":source_atoms-native-FEE,
@@ -507,6 +603,18 @@ class ShieldedThreeAssetTest(BitcoinTestFramework):
                     "return_to_original_offline_address_atoms":[amount for _,_,amount in returned_terms],
                     "independent_nodes":2,"final_ledger_notes":len(final["notes"]),"final_spent_tags":len(final["tags"]),
                     "final_collateral_atoms":final["pool_atomic"],"controls":self.controls,"attempts":[ab,ac,bc]}
+            if self.shared:
+                report["proof_version"]=self.proof_version
+                report["binary_sha256"]={}
+                for path in (Path(os.environ["FIROD"]),self.wallet,self.v6_prover,self.prover):
+                    digest=hashlib.sha256()
+                    with path.open("rb") as binary:
+                        for block in iter(lambda: binary.read(1024*1024),b""):
+                            digest.update(block)
+                    report["binary_sha256"][path.name]=digest.hexdigest()
+                report["offline_receipts"]={"AB_addresses":[0,7,0],"BC_addresses":[0,1,0,0],
+                                            "recipient_wallet_parked_at_send":True}
+                report["attempts"].extend([depth_stats,replay_stats])
             (result/"result.json").write_text(json.dumps(report,indent=2)+"\n")
             print("PASS two-node shielded three-asset transfers",txid,next_tx,flush=True)
 

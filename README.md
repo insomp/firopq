@@ -1,5 +1,7 @@
 # FiroPQ — Firo Core and Spark PQ research integration
 
+[Shared-fold 2-of-3 payments on two Firo regtest nodes](docs/shielded-v7/README.md)
+
 [Install the persistent regtest node and isolated Linux Actions runners on Ubuntu](deploy/server/README.md)
 
 [Diversified FIRO and test-token payments, viewing keys and two-node regtest](docs/shielded-v6/README.md)
@@ -12,7 +14,7 @@ The current PQC6 regtest carrier accepts user-selected amounts of native FIRO, t
 
 [Funded two-node benchmark](docs/threshold-funded/README.md) · [Manual RPC commands](docs/PRIVATE_THRESHOLD_REGTEST.md) · [Benchmarks and research paper](https://github.com/insomp/libsparkpq/tree/research/joint-assets-threshold/docs/threshold-funded)
 
-The upstream core is pinned to [firoorg/firo 05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c). The funded build uses [insomp/libsparkpq ef804905](https://github.com/insomp/libsparkpq/commit/ef8049057a91af243dcd6a16ee65d738edea8fdd). The new transaction types activate only in the opt-in research build on regtest.
+The upstream core is pinned to [firoorg/firo 05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c). The funded build uses [insomp/libsparkpq 4728bf3a](https://github.com/insomp/libsparkpq/commit/4728bf3ab2c1051f1cb8194ca40595178d764aef). The new transaction types activate only in the opt-in research build on regtest.
 
 ## Checkout and build (Linux)
 

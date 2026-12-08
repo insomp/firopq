@@ -4,6 +4,7 @@
 namespace asset {
 namespace legacy = sparkpq::shielded;
 namespace v6 = sparkpq::shielded::v6;
+namespace shared = sparkpq::shielded::v7::transfer;
 namespace old_notes = pq::wallet;
 namespace new_notes = v6::wallet;
 constexpr CAmount bootstrap_fee = 1000000;
@@ -12,6 +13,7 @@ constexpr Amounts fixed_issuance{100000000,100000000,80000000};
 // PQA03 is authorized only for the v6 bootstrap. PQA01, PQA02 and all
 // confirmed state-root encodings keep their historical meanings.
 constexpr uint8_t variable_mint_version = 3;
+constexpr uint8_t shared_spend_version = 4;
 uint64_t read_rpc_amount(const UniValue& value) {
     need(value.isStr() || value.isNum(),"asset issuance amount must be a positive integer");
     const auto& decimal=value.getValStr();
@@ -39,7 +41,9 @@ struct LegacyWire {
     static constexpr auto encode_note = old_notes::encode_shielded_note;
     static constexpr auto decode_note = old_notes::decode_shielded_note;
     static constexpr auto setup = old_notes::shielded_wallet_domain;
-    static constexpr auto decode_transfer = legacy::transfer::decode;
+    static Transfer decode_spend(int, const pq::Bytes& bytes) {
+        return legacy::transfer::decode(bytes);
+    }
     static constexpr auto verify = legacy::transfer::verify;
     static Tag pack(const pq::Coeffs& c) {
         Tag tag{};need(c.size()==tag.size(),"asset nullifier width");
@@ -61,7 +65,7 @@ struct LegacyWire {
 
 struct DiversifiedWire {
     using Note = v6::FundedCoin;
-    using Transfer = v6::transfer::Transfer;
+    using Transfer = std::variant<v6::transfer::Transfer,shared::Transfer>;
     using Context = v6::transfer::Context;
     using Tag = v6::member::PackedTag;
     static constexpr int mint = TRANSACTION_MINT_PQ_ASSET_V6, spend = TRANSACTION_SPEND_PQ_ASSET_V6;
@@ -72,8 +76,17 @@ struct DiversifiedWire {
     static constexpr auto encode_note = new_notes::encode_shielded_note;
     static constexpr auto decode_note = new_notes::decode_shielded_note;
     static constexpr auto setup = new_notes::shielded_wallet_domain;
-    static constexpr auto decode_transfer = v6::transfer::decode;
-    static constexpr auto verify = v6::transfer::verify;
+    static Transfer decode_spend(int type,const pq::Bytes& bytes) {
+        if(type==TRANSACTION_SPEND_PQ_ASSET_SHARED)return shared::decode(bytes);
+        need(type==spend,"asset spend type");
+        return v6::transfer::decode(bytes);
+    }
+    static bool verify(const pq::OfflineSuite& suite,const Context& ctx,
+                       const std::vector<Note>& ledger,const Transfer& tx) {
+        if(const auto* old=std::get_if<v6::transfer::Transfer>(&tx))
+            return v6::transfer::verify(suite,ctx,ledger,*old);
+        return shared::verify(suite,{ctx.chain,ctx.previous_root,ctx.prevout_id},ledger,std::get<shared::Transfer>(tx));
+    }
     static constexpr auto pack = v6::member::pack_tag;
     static bool valid_issuance(const Note& note,size_t asset,uint64_t amount) {
         return new_notes::verify_bootstrap_note(chain(),note,uint8_t(asset),amount);
@@ -99,7 +112,8 @@ struct Pool {
         std::variant<Genesis,Transfer> body;
     };
     static bool handles(const CTransaction& tx) {
-        return tx.nType==Wire::mint || tx.nType==Wire::spend;
+        return tx.nType==Wire::mint || tx.nType==Wire::spend ||
+               (Wire::version==6 && tx.nType==TRANSACTION_SPEND_PQ_ASSET_SHARED);
     }
     static bool marker_matches(const CScript& s) { return marker_any(s) && s[4]==Wire::version; }
     static pq::Bytes take(ThresholdReader& r,size_t count) {
@@ -168,11 +182,13 @@ struct Pool {
         need(handles(tx) && bytes.size()>=4 && bytes.size()<=max_payload &&
              bytes[0]=='P' && bytes[1]=='Q' && bytes[2]=='A',"asset payload");
         const bool variable=Wire::version==6 && tx.nType==Wire::mint && bytes[3]==variable_mint_version;
-        need(bytes[3]==Wire::payload_version || variable,"asset payload version");
+        const bool shared_spend=Wire::version==6 && tx.nType==TRANSACTION_SPEND_PQ_ASSET_SHARED;
+        const uint8_t expected=shared_spend?shared_spend_version:Wire::payload_version;
+        need(bytes[3]==expected || variable,"asset payload version");
         ThresholdReader r{bytes,4};
         Operation t;t.before=read_state(r);
         if(tx.nType==Wire::mint)t.body=read_genesis(r,variable);
-        else t.body=Wire::decode_transfer(take(r,bytes.size()-r.pos));
+        else t.body=Wire::decode_spend(tx.nType,take(r,bytes.size()-r.pos));
         need(r.pos==bytes.size(),"trailing asset bytes");
         return t;
     }
@@ -196,7 +212,8 @@ struct Pool {
         }
         state.reserve=CAmount(genesis.amounts[0]);
     }
-    static void apply(State& state,const Transfer& tx,bool check_spent) {
+    template<class Spend>
+    static void apply_spend(State& state,const Spend& tx,bool check_spent) {
         need(tx.fee<=uint64_t(state.reserve),"asset fee exceeds reserve");
         for(const auto& nullifier:tx.nullifiers) {
             const auto inserted=state.spent.insert(Wire::pack(nullifier)).second;
@@ -204,6 +221,12 @@ struct Pool {
         }
         for(const auto& output:tx.outputs)append(state,output);
         state.reserve-=CAmount(tx.fee);
+    }
+    static void apply(State& state,const Transfer& tx,bool check_spent) {
+        if constexpr (Wire::version==6)
+            std::visit([&](const auto& spend){ apply_spend(state,spend,check_spent); },tx);
+        else
+            apply_spend(state,tx,check_spent);
     }
     static std::vector<CTxOut> outputs(const CTransaction& tx,Operation op,const CCoinsViewCache& view) {
         need(tx.nLockTime==0 && tx.vin.size()==1 && tx.vin[0].nSequence==CTxIn::SEQUENCE_FINAL,"asset input/locktime");
@@ -289,14 +312,19 @@ struct Pool {
             return t3submit(r,tx,true);
         } catch(const std::exception& e){throw JSONRPCError(RPC_INVALID_PARAMETER,e.what());}
     }
-    static UniValue raw_rpc(const JSONRPCRequest& r) {
+    static UniValue raw_rpc(const JSONRPCRequest& r) {return raw(r,Wire::spend,Wire::payload_version);}
+    static UniValue shared_raw_rpc(const JSONRPCRequest& r) {
+        static_assert(Wire::version==6);
+        return raw(r,TRANSACTION_SPEND_PQ_ASSET_SHARED,shared_spend_version);
+    }
+    static UniValue raw(const JSONRPCRequest& r,int type,uint8_t version) {
         require_rpc(r,1," transfer_frame_hex (construct a shielded asset carrier transaction)");
         try {
             need(r.params[0].isStr() && r.params[0].get_str().size()<=2*max_payload,"asset frame size");
-            const auto frame=ParseHexV(r.params[0],"asset frame");const auto transfer=Wire::decode_transfer(frame);
+            const auto frame=ParseHexV(r.params[0],"asset frame");const auto transfer=Wire::decode_spend(type,frame);
             LOCK(cs_main);auto live=current();need(bool(live.carrier),"asset pool empty");
-            CMutableTransaction tx;tx.nVersion=3;tx.nType=Wire::spend;
-            tx.vin.emplace_back(*live.carrier);tx.vExtraPayload=payload(live.state,frame);
+            CMutableTransaction tx;tx.nVersion=3;tx.nType=type;
+            tx.vin.emplace_back(*live.carrier);tx.vExtraPayload=payload(live.state,frame,version);
             apply(live.state,transfer,false);
             tx.vout.emplace_back(live.state.reserve,script(live.state));
             return EncodeHexTx(CTransaction(tx));
