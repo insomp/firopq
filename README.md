@@ -6,7 +6,7 @@
 - Spark PQ library: `libsparkpq/`, pinned to [4a89401](https://github.com/insomp/libsparkpq/commit/4a8940121f1a5c9616fe6ff5c74c97beb9679cb0).
 - Firo CMake integration is opt-in and builds a separate research executable, not a consensus verifier. The existing Firo daemon, wallet, chain parameters and legacy Spark formats are unchanged.
 
-Linux CI runs on GitHub-hosted Ubuntu 24.04. The persistent regtest node can run separately. [Server deployment guide](https://github.com/insomp/firopq/tree/research/packed-joint-threshold/deploy/server)
+Linux CI runs on GitHub-hosted Ubuntu 24.04. Each build checks out the public libsparkpq revision pinned by the FIRO commit. The persistent regtest node can run separately. [Server deployment guide](https://github.com/insomp/firopq/tree/research/packed-joint-threshold/deploy/server)
 
 ## Checkout and build (Linux)
 
