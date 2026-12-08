@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check mandatory runner labels, Linux build coverage and private source admission."""
+"""Check GitHub-hosted Ubuntu routing, Linux build coverage and private source admission."""
 import argparse
 import ast
 import functools
@@ -58,10 +58,7 @@ def test(repo, path):
         workflow = yaml.load(workflow_path.read_text(), Loader=yaml.BaseLoader)
         assert "on" in workflow and "jobs" in workflow
         for job_name, job in workflow["jobs"].items():
-            # The varying label binds the guest to a specific run and rerun attempt.
-            labels = ["self-hosted", "linux", "x64", "firopq-kvm-primary",
-                      repo + "-research-linux", "research-run-${{ github.run_id }}-${{ github.run_attempt }}"]
-            assert sorted(job["runs-on"]) == sorted(labels), (workflow_path, job_name)
+            assert job["runs-on"] == "ubuntu-24.04", (workflow_path, job_name)
             assert "matrix" not in job.get("strategy", {}), (workflow_path, job_name)
             if workflow_path.name == "ci.yml" and job_name == "build":
                 assert job["name"] == "build (Linux)"

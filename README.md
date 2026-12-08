@@ -2,7 +2,7 @@
 
 [Shared-fold 2-of-3 payments on two Firo regtest nodes](docs/shielded-v7/README.md)
 
-[Install the persistent regtest node and isolated Linux Actions runners on Ubuntu](deploy/server/README.md)
+GitHub Actions builds and tests run on GitHub-hosted Ubuntu 24.04. [Run the persistent regtest node on your own server](deploy/server/README.md)
 
 [Diversified FIRO and test-token payments, viewing keys and two-node regtest](docs/shielded-v6/README.md)
 
