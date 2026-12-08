@@ -89,3 +89,36 @@ rpc stop
 The final state has zero principal and two distinct tags. The raw RPC constructs a proposal and `sendrawtransaction` exercises actual node admission. For valid payments, `pqthresholdspend` constructs and broadcasts in one call. Block validation enforces the same rules. The explicit duplicate check after cryptographic verification allows this research test to distinguish a valid conflicting spend from stale or malformed authorization. It incurs full verification cost on a known tag.
 
 Funding, transparent exits, amounts, timing, and the list of eligible public records remain visible. Two records give at most two candidate funding outputs, and each six-way signer order in the implementation is not a separate funded coin. This is a process-level demonstration; hardware separation, issuer security for arbitrary assets, and a concrete 128-bit security argument remain open.
+
+
+## Packed Module-LWR two-signer experiment
+
+The packed suite uses its own regtest pool and RPCs. A deposit creates one fixed-denomination funded candidate. The v4 carrier starts at the first output of the height-3 coinbase and carries its own state root. It uses transaction types 18 and 19, a 64-byte spent tag and the T4 proof decoder. The existing height-2 pool continues to validate legacy deposits and spends. Each pool accepts up to ten actual funded records.
+
+Run the same two-node test on a fresh regtest chain after the research daemon build.
+
+```bash
+cmake --build build/core --target firod firo-cli sparkpq_packed_threshold_bench --parallel 2
+export FIROD="$PWD/build/core/bin/firod"
+export FIROCLI="$PWD/build/core/bin/firo-cli"
+export THRESHOLD_SUITE=packed
+export THRESHOLD_TOOL="$PWD/build/core/bin/sparkpq_packed_threshold_bench"
+export THRESHOLD_RESULTS="$PWD/build/packed-threshold-results"
+srcdir="$PWD/build/core/bin"
+cp integration/node/threshold_regtest.py build/firo/qa/rpc-tests/pq_threshold_regtest.py
+(cd build/firo/qa/rpc-tests && python3 pq_threshold_regtest.py --srcdir="$srcdir")
+```
+
+The public results appear in `funding.csv` and `spends.csv`. The test checks two confirmed payouts and the rejection of an independently verified conflict on a fresh chain state. It also submits a packed coin to the legacy mint decoder and submits a packed spend relabelled as a legacy transaction. Both submissions must fail.
+
+For the manual commands above, set `tool=build/core/bin/sparkpq_packed_threshold_bench`, select `rpc getblockhash 3` for the bootstrap, and substitute these RPC names. The AC rejection string is `pq-packed-duplicate-tag`.
+
+| Action | Packed RPC |
+| --- | --- |
+| Inspect confirmed pool | `pqpackedpool` |
+| Fund an offline note | `pqpackedmint` |
+| Retrieve the current signing context | `pqpackedintent` |
+| Create a signed-spend transaction for independent submission | `pqpackedraw` |
+| Build and broadcast a spend | `pqpackedspend` |
+
+The two-node test measures a pool containing exactly two funded notes. The separate library scale benchmark reports how its ring is populated at the larger dimensions.

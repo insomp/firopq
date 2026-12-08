@@ -35,6 +35,16 @@ class ThresholdRegtest(BitcoinTestFramework):
         first, second = self.nodes
         first.generate(501)
         self.sync_all()
+        suite = os.environ.get("THRESHOLD_SUITE", "legacy")
+        if suite not in ("packed", "legacy"):
+            raise ValueError(f"Unknown threshold suite {suite!r}")
+        packed = suite == "packed"
+        prefix = "pqpacked" if packed else "pqthreshold"
+        duplicate_reason = "pq-packed-duplicate-tag" if packed else "pq-threshold-duplicate-tag"
+        bootstrap_height = 3 if packed else 2
+        def pool_rpc(node, method, *args):
+            return getattr(node, prefix + method)(*args)
+
         result = Path(os.environ["THRESHOLD_RESULTS"]).resolve()
         result.mkdir(parents=True, exist_ok=False)
         exe = Path(os.environ["THRESHOLD_TOOL"]).resolve()
@@ -45,7 +55,11 @@ class ThresholdRegtest(BitcoinTestFramework):
 
         def fund(node, outpoint, coin, addr, chain):
             row = next(csv.DictReader(io.StringIO(tool("pay", chain, addr, coin))))
-            txid = node.pqthresholdmint(json.dumps([outpoint]), coin.read_bytes().hex(), str(MINT_FEE))
+            if packed:
+                # The same funded record cannot also be admitted by the legacy decoder.
+                assert_raises_jsonrpc(-8, "frame version", node.pqthresholdmint,
+                                      json.dumps([outpoint]), coin.read_bytes().hex(), str(MINT_FEE))
+            txid = pool_rpc(node, "mint", json.dumps([outpoint]), coin.read_bytes().hex(), str(MINT_FEE))
             assert txid in node.getrawmempool()
             row["firo_transaction_bytes"] = len(bytes.fromhex(node.getrawtransaction(txid)))
             node.generate(1)
@@ -54,11 +68,11 @@ class ThresholdRegtest(BitcoinTestFramework):
             return row
 
         def attempt(slots, idx, case, private, files, duplicate=False):
-            old = first.pqthresholdpool()
-            assert_equal(old, second.pqthresholdpool())
+            old = pool_rpc(first, "pool")
+            assert_equal(old, pool_rpc(second, "pool"))
             dest = first.getnewaddress()
             script = second.validateaddress(dest)["scriptPubKey"]
-            ctx = first.pqthresholdintent(dest, str(EXIT_FEE))
+            ctx = pool_rpc(first, "intent", dest, str(EXIT_FEE))
             assert_equal(ctx["previous_root"], old["root"])
             assert_equal(ctx["destination"], script)
             assert_equal(ctx["principal"], PRINCIPAL)
@@ -74,7 +88,15 @@ class ThresholdRegtest(BitcoinTestFramework):
             assert_equal(tool("inspect", frame).strip(), row["tag"])
             assert_equal(int(row["wire_bytes"]), frame.stat().st_size)
             # The independent node runs the actual admission checks, including the retry.
-            raw = first.pqthresholdraw(dest, str(EXIT_FEE), frame.read_bytes().hex())
+            raw = pool_rpc(first, "raw", dest, str(EXIT_FEE), frame.read_bytes().hex())
+            if packed:
+                # A T4 spend relabelled as a T3 transaction must fail independent admission.
+                relabelled = bytearray.fromhex(raw)
+                assert_equal(int.from_bytes(relabelled[2:4], "little"), 19)
+                relabelled[2:4] = (17).to_bytes(2, "little")
+                assert_raises_jsonrpc(-26, "pq-threshold-shape", second.sendrawtransaction,
+                                      relabelled.hex())
+                assert_equal(second.pqthresholdpool()["coins"], [])
             size = len(bytes.fromhex(raw))
             decoded = second.decoderawtransaction(raw)
             assert_equal(decoded["vin"][0]["txid"], old["txid"])
@@ -86,13 +108,13 @@ class ThresholdRegtest(BitcoinTestFramework):
                 try:
                     second.sendrawtransaction(raw)
                 except JSONRPCException as e:
-                    assert "pq-threshold-duplicate-tag" in e.error["message"], e.error
-                    reason = "pq-threshold-duplicate-tag"
+                    assert duplicate_reason in e.error["message"], e.error
+                    reason = duplicate_reason
                 else:
                     raise AssertionError("current-state AC double spend was admitted")
                 ms = 1000*(time.monotonic()-start)
-                assert_equal(first.pqthresholdpool(), old)
-                assert_equal(second.pqthresholdpool(), old)
+                assert_equal(pool_rpc(first, "pool"), old)
+                assert_equal(pool_rpc(second, "pool"), old)
                 assert_equal(second.getrawmempool(), before_mempool)
                 assert second.gettxout(old["txid"], old["vout"], True)
             else:
@@ -118,21 +140,21 @@ class ThresholdRegtest(BitcoinTestFramework):
                     assert_equal(int(Decimal(str(payout["value"]))*PRINCIPAL), PRINCIPAL-EXIT_FEE)
                     assert_equal(payout["scriptPubKey"]["hex"], script)
                     assert_equal(node.gettxout(old["txid"], old["vout"], False), None)
-                updated = second.pqthresholdpool()
-                assert_equal(updated, first.pqthresholdpool())
+                updated = pool_rpc(second, "pool")
+                assert_equal(updated, pool_rpc(first, "pool"))
                 assert_equal(updated["pool_atomic"], old["pool_atomic"]-PRINCIPAL)
                 assert_equal(set(updated["tags"]), set(old["tags"]) | {row["tag"]})
                 reason = "confirmed"
-            row.update(case=case, previous_root=old["root"], admission_ms=round(ms,3),
+            row.update(suite=suite, funded_records=len(files), case=case, previous_root=old["root"], admission_ms=round(ms,3),
                        firo_transaction_bytes=size, block_delivery=delivery, result=reason)
             print("THRESHOLD_RESULT "+json.dumps(row,sort_keys=True),flush=True)
             return row
 
-        a_fund = {"txid":first.getblock(first.getblockhash(2))["tx"][0],"vout":0}
+        a_fund = {"txid":first.getblock(first.getblockhash(bootstrap_height))["tx"][0],"vout":0}
         with tempfile.TemporaryDirectory(prefix="threshold-devices-") as work:
             work = Path(work)
             private, addr = work/"receiver", work/"address.bin"
-            chain = first.pqthresholdpool()["chain"]
+            chain = pool_rpc(first, "pool")["chain"]
             tool("init",chain,private,addr)
             # All recipient processes have exited. Only the exported address is given to either payer.
             parked = work/"offline"
@@ -148,8 +170,8 @@ class ThresholdRegtest(BitcoinTestFramework):
             vout = next(x["n"] for x in tx["vout"] if second_address in x["scriptPubKey"].get("addresses", []))
             payments.append(fund(second,{"txid":txid,"vout":vout},files[1],addr,chain))
             parked.rename(private)
-            pool = first.pqthresholdpool()
-            assert_equal(pool, second.pqthresholdpool())
+            pool = pool_rpc(first, "pool")
+            assert_equal(pool, pool_rpc(second, "pool"))
             assert_equal(pool["coins"], [p.read_bytes().hex() for p in files])
             assert_equal(pool["pool_atomic"], 2*PRINCIPAL)
             assert_equal(pool["tags"], [])
@@ -170,7 +192,11 @@ class ThresholdRegtest(BitcoinTestFramework):
             bc = attempt((1,2),1,"BC",private,files)
             assert bc["tag"]!=ab["tag"]
             assert_equal(bc["previous_root"],ac["previous_root"])
-            final = first.pqthresholdpool()
+            final = pool_rpc(first, "pool")
+            if packed:
+                assert_equal(len(bytes.fromhex(ab["tag"])), 64)
+                assert_equal(len(bytes.fromhex(bc["tag"])), 64)
+                assert_equal(first.pqthresholdpool()["coins"], [])
             assert_equal(final["pool_atomic"],0)
             assert_equal(len(final["tags"]),2)
             for name,rows in [("funding.csv",payments),("spends.csv",[ab,ac,bc])]:
