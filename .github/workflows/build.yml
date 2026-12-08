@@ -9,7 +9,7 @@ jobs:
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/research/packed-joint-threshold') &&
       ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch') &&
       vars.RESEARCH_RUNNER_ENABLED == 'true' &&
-      format('["self-hosted","linux","x64","firopq-research-linux","research-run-{0}-{1}"]', github.run_id, github.run_attempt) || '"ubuntu-latest"') }}
+      format('["self-hosted","linux","x64","firopq-research-linux","firopq-kvm-primary","research-run-{0}-{1}"]', github.run_id, github.run_attempt) || '"ubuntu-latest"') }}
     outputs:
       firo: ${{ steps.pins.outputs.firo }}
       libsparkpq: ${{ steps.pins.outputs.libsparkpq }}
@@ -49,7 +49,7 @@ jobs:
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/research/packed-joint-threshold') &&
       ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch') &&
       vars.RESEARCH_RUNNER_ENABLED == 'true' &&
-      format('["self-hosted","linux","x64","firopq-research-linux","research-run-{0}-{1}"]', github.run_id, github.run_attempt) || '"ubuntu-24.04"') }}
+      format('["self-hosted","linux","x64","firopq-research-linux","firopq-kvm-primary","research-run-{0}-{1}"]', github.run_id, github.run_attempt) || '"ubuntu-24.04"') }}
     timeout-minutes: 25
     container: debian:trixie
     steps:
@@ -88,7 +88,7 @@ jobs:
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/research/packed-joint-threshold') &&
       ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch') &&
       vars.RESEARCH_RUNNER_ENABLED == 'true' &&
-      format('["self-hosted","linux","x64","firopq-research-linux","research-run-{0}-{1}"]', github.run_id, github.run_attempt) || '"ubuntu-24.04"') }}
+      format('["self-hosted","linux","x64","firopq-research-linux","firopq-kvm-primary","research-run-{0}-{1}"]', github.run_id, github.run_attempt) || '"ubuntu-24.04"') }}
     timeout-minutes: 180
     steps:
       - name: Check out the integration source

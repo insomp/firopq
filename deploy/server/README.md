@@ -6,7 +6,7 @@ From a trusted checkout of the research branch on your Ubuntu 22.04.5 or 24.04 x
 sudo ./deploy/server/setup.sh all --enable
 ```
 
-The command starts the persistent shielded regtest node, verifies its RPCs, provisions two repository-scoped runner slots, and checks a successful Linux build on `main` and `research/packed-joint-threshold` in each of the existing private repositories. It prints each run URL, the successful build URL, the attempt and the disposable runner name.
+Run the command from the intended server's provider console or an authenticated SSH session to that server. The command starts the persistent shielded regtest node, verifies its RPCs, provisions two repository-scoped runner slots, and checks a successful Linux build on `main` and `research/packed-joint-threshold` in each of the existing private repositories. It checks each successful GitHub job against a private launch receipt written by the local KVM host for the same runner ID, name, repository, run and attempt. It prints the run and job links for verification.
 
 ## First console session
 
@@ -45,6 +45,8 @@ The initial trusted writer is `insomp`. If another administrator is to dispatch 
 | `sudo ./deploy/server/node/node.sh rpc pqasset6pool` | Inspect the confirmed shielded regtest pool. |
 
 For a host behind public NAT, or with internal services on publicly routed addresses, run the node and runner preparation commands separately and add those provider-specific IPv4 CIDRs to `deny` before activation. Review the detected WAN interface and guest limits in the same configuration. Setup preserves an existing configuration and the node's named volume. The node builds from pinned commits, and source staging can use existing local checkouts. [Node operations and pinned sources](node/README.md)
+
+Enabled Linux workflows require the dedicated label `firopq-kvm-primary` along with the repository label and the one-use run label. Only the designated host should run the two controllers. The host-side receipt check distinguishes the machine that actually launched the runner from another registration with matching labels.
 
 Routing is opt-in through `RESEARCH_RUNNER_ENABLED=true` in each repository. On **each branch**, setup dispatches the library's `ci.yml` with `linux_only=true` and Firo's `build.yml`. Verification matches the exact commit, original repository, branch, operator, workflow, run, attempt, labels and disposable runner name reported by GitHub. A successful library Ubuntu build or Firo integration build satisfies its branch check. The library's ordinary CI retains its macOS and Windows matrix. If activation is interrupted, rerun `runners --enable` from the same account. Run receipts under `/var/lib/research-runners-setup` let it resume existing runs for the same revision.
 

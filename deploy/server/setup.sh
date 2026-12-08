@@ -24,7 +24,7 @@ Usage: setup.sh all|node|runners|status [--enable] [--read-token-file PATH]
   runners   Install controllers and assets and preflight both repository tokens.
   status    Inspect node health and runner timers without changing settings.
   --enable  After preflight, start both timers, enable private Linux jobs and
-            wait for a verified successful Linux build on both branches in both repositories.
+            wait for a successful Linux build on this KVM host on both branches in both repositories.
   --read-token-file PATH  Protected libsparkpq Contents:read token used only
             when the Firo Actions secret LIBSPARKPQ_READ_TOKEN is missing.
 
@@ -195,7 +195,7 @@ check_workflow() {
         "repos/insomp/$slot/contents/.github/workflows/$workflow" -f ref="$sha") || die "Cannot read $slot $ref workflow."
     local marker
     if [[ $slot == libsparkpq && $source != *linux_only* ]]; then die "Publish the Linux-only dispatch input on insomp/$slot $ref first."; fi
-    for marker in workflow_dispatch RESEARCH_RUNNER_ENABLED "$slot-research-linux" 'research-run-' "refs/heads/$ref"; do
+    for marker in workflow_dispatch RESEARCH_RUNNER_ENABLED "$slot-research-linux" firopq-kvm-primary 'research-run-' "refs/heads/$ref"; do
         [[ $source == *"$marker"* ]] || die "Publish the private-runner workflow on insomp/$slot $ref before enabling routing (missing $marker)."
     done
     printf '%s\n' "$sha"
@@ -234,27 +234,6 @@ ids = [r["id"] for r in json.load(sys.stdin)["workflow_runs"]
 print(max(ids, default=0))' "insomp/$slot" "$ref" "$sha" "$actor" "$after"
 }
 
-# Match a real build (source-access alone only proves the gate ran).
-successful_build() {
-    python3 -c '
-import json, re, sys
-slot, ref, run_id, attempt = sys.argv[1:]
-labels = {"self-hosted", "linux", "x64", slot + "-research-linux", "research-run-" + run_id + "-" + attempt}
-if slot == "libsparkpq":
-    names = {"build (ubuntu-latest)"}
-elif ref == "main":
-    names = {"standalone", "firo"}
-else:
-    names = {"offline", "firo-offline"}
-runner = re.compile(re.escape(slot) + r"-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}")
-for job in json.load(sys.stdin)["jobs"]:
-    if (job["status"] == "completed" and job["conclusion"] == "success" and job["name"] in names
-            and labels <= {x.lower() for x in job["labels"]}
-            and runner.fullmatch(job.get("runner_name") or "")):
-        print(job["html_url"], job["runner_name"])
-        break' "$@"
-}
-
 queue_check() {
     local slot=$1 ref=$2 sha=$3 actor=$4 receipt="$receipt_dir/$1-${2//\//_}"
     local old_sha old_id run_id=0 after end
@@ -287,17 +266,18 @@ print(json.dumps(payload))' "$ref" "$slot" |
 verify_dispatch() {
     local slot=$1 ref=$2 sha=$3 run_id=$4 actor=$5 meta attempt status match
     meta=$(owner_gh api "repos/insomp/$slot/actions/runs/$run_id" --jq \
-        '[.run_attempt,.status,.head_branch,.head_sha,.repository.full_name,.head_repository.full_name,.event,.actor.login,.path] | @tsv') || return 1
-    local read_ref read_sha repo head_repo event login path
-    IFS=$'\t' read -r attempt status read_ref read_sha repo head_repo event login path <<<"$meta"
-    [[ $read_ref == "$ref" && $read_sha == "$sha" && $repo == "insomp/$slot" && $head_repo == "$repo" &&
+        '[.run_attempt,.status,.head_branch,.head_sha,.repository.full_name,.head_repository.full_name,.event,.actor.login,.path,.id,.repository.private,.head_repository.private] | @tsv') || return 1
+    local read_ref read_sha repo head_repo event login path read_id private head_private
+    IFS=$'\t' read -r attempt status read_ref read_sha repo head_repo event login path read_id private head_private <<<"$meta"
+    [[ $read_id == "$run_id" && $private == true && $head_private == true && $read_ref == "$ref" && $read_sha == "$sha" && $repo == "insomp/$slot" && $head_repo == "$repo" &&
        $event == workflow_dispatch && ${login,,} == "${actor,,}" && $path == ".github/workflows/$(workflow_for "$slot")" &&
        $attempt =~ ^[1-9][0-9]*$ ]] || die "GitHub run $run_id does not match the expected private source, operator, or workflow."
-    match=$(owner_gh api "repos/insomp/$slot/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" | successful_build "$slot" "$ref" "$run_id" "$attempt") || return 1
+    match=$(owner_gh api "repos/insomp/$slot/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" |
+        python3 "$base/verify-job.py" "$slot" "$ref" "$run_id" "$attempt" "$sha") || return 1
     if [[ -n $match ]]; then printf 'Verified %s %s, attempt %s: %s\n' "$repo" "$ref" "$attempt" "$match"; return 0; fi
     if [[ $status == completed ]]; then
         rm -f -- "$receipt_dir/$slot-${ref//\//_}"
-        die "Run $run_id finished without a successful eligible Linux build for $repo $ref. Inspect its jobs, then rerun setup."
+        die "Run $run_id finished without a successful Linux build matching a launch receipt from this KVM host for $repo $ref. Inspect its jobs, then rerun setup."
     fi
     return 2
 }

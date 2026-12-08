@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 import json
 import importlib.util
+import os
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, nullcontext
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,12 +42,13 @@ class RunnerTests(unittest.TestCase):
             def pages(url,key):
                 return [job] if key=="jobs" else [entry]
             with mock.patch.object(gh,"pages",side_effect=pages):return gh.waiting(SLOT,TRUSTED)
-        job={"status":"queued","labels":["Linux","firopq-research-linux","research-run-451-1"]}
+        job={"status":"queued","labels":["Linux","firopq-research-linux","firopq-kvm-primary","research-run-451-1"]}
         self.assertTrue(test(job,RUN))
         self.assertTrue(test(job,RUN|{"head_branch":"main"}))
         self.assertFalse(test(job,RUN|{"head_branch":"test"}))
         self.assertFalse(test(job|{"labels":["libsparkpq-research-linux"]},RUN))
         self.assertFalse(test(job|{"status":"in_progress"},RUN))
+        self.assertFalse(test(job|{"labels":["firopq-research-linux","research-run-451-1"]},RUN))
         self.assertFalse(test(job,RUN|{"event":"pull_request"}))
         self.assertFalse(test(job|{"labels":["firopq-research-linux","research-run-452-1"]},RUN))
         self.assertFalse(r.ticket_for(SLOT,RUN|{"triggering_actor":{"login":"stranger"}},TRUSTED))
@@ -141,5 +145,102 @@ class RunnerTests(unittest.TestCase):
                 r.reap(SLOT,gh)
                 self.assertFalse(job.exists())
                 gh.api.assert_called_once_with("/actions/runners/42","DELETE")
+
+    def test_private_atomic_launch_receipts(self):
+        with tempfile.TemporaryDirectory() as td:
+            receipts = Path(td) / "host" / "launch-receipts"
+            # The suite runs as an unprivileged user. Production safe_tree and
+            # private_file additionally require the hypervisor root as owner.
+            def make_directory(path):
+                path.mkdir(mode=0o700, exist_ok=True)
+            with mock.patch.object(r, "LAUNCH_RECEIPTS", receipts), \
+                 mock.patch.object(r, "safe_tree", side_effect=make_directory), \
+                 mock.patch.object(r, "private_file", side_effect=Path.read_text):
+                def register(number, attempt=1):
+                    name = f"firopq-00000000-0000-4000-8000-{number:012d}"
+                    registration = {"id": number, "name": name, "encoded_jit_config": "private"}
+                    r.record_launch(SLOT, TICKET | {"attempt": attempt}, registration, name)
+                with ThreadPoolExecutor(max_workers=5) as pool:
+                    list(pool.map(register, [123, 123, 124, 125, 123]))
+                register(126, 2)
+                names = {p.name for p in receipts.iterdir()}
+                self.assertEqual(names, {f"firopq-{x}.json" for x in range(123, 127)})
+                record = receipts / "firopq-123.json"
+                expected = {"repository":"insomp/firopq", "run_id":451, "run_attempt":1,
+                            "runner_id":123, "runner_name":"firopq-00000000-0000-4000-8000-000000000123"}
+                self.assertEqual(json.loads(record.read_text()), expected)
+                self.assertEqual(record.stat().st_mode & 0o777, 0o600)
+                with self.assertRaisesRegex(ValueError, "conflicting"):
+                    register(123, 2)
+                self.assertEqual(json.loads(record.read_text()), expected)
+                self.assertEqual(json.loads((receipts / "firopq-126.json").read_text())["run_attempt"], 2)
+                with self.assertRaisesRegex(ValueError, "does not match"):
+                    r.record_launch(SLOT, TICKET, {"id": 127, "name": "wrong"}, expected["runner_name"])
+                self.assertFalse((receipts / "firopq-127.json").exists())
+                expired = r.time.time() - r.RECEIPT_RETENTION - 100
+                os.utime(record, (expired, expired))
+                register(128)
+                self.assertFalse(record.exists())
+                self.assertTrue((receipts / "firopq-126.json").exists())
+                receipts.chmod(0o755)
+                with self.assertRaisesRegex(ValueError, "must be private"):
+                    register(129)
+
+    def test_receipt_follows_successful_hypervisor_launch(self):
+        for successful in (False, True):
+            with self.subTest(successful=successful), tempfile.TemporaryDirectory() as td, ExitStack() as stack:
+                root = Path(td)
+                store = root / "store"
+                (store / "base").mkdir(parents=True)
+                for asset in ("ubuntu.img", "runner.tgz"):
+                    (store / "base" / asset).touch(mode=0o600)
+                def patch(obj, name, **kwargs):
+                    return stack.enter_context(mock.patch.object(obj, name, **kwargs))
+                real_stat = Path.stat
+                def host_stat(path, *args, **kwargs):
+                    result = real_stat(path, *args, **kwargs)
+                    if path.parent == store / "base":
+                        return mock.Mock(st_mode=result.st_mode, st_uid=0)
+                    return result
+                patch(Path, "stat", new=host_stat)
+                patch(r, "STORE", new=store)
+                patch(r, "RUNTIME", new=root)
+                for name in ("host_checks", "budget", "ensure_unused", "safe_tree", "apply_guard", "reap"):
+                    patch(r, name)
+                patch(r, "lock", side_effect=lambda *a, **kw: nullcontext(True))
+                patch(r.grp, "getgrnam", return_value=mock.Mock(gr_gid=os.getgid()))
+                patch(r.os, "chown")
+                uid = r.uuid.uuid4()
+                patch(r.uuid, "uuid4", return_value=uid)
+                gh = patch(r, "GitHub").return_value
+                gh.waiting.return_value = TICKET
+                registration = {"id": 1001, "name": f"{SLOT}-{uid}"}
+                gh.api.side_effect = [INFO, {"runner": registration, "encoded_jit_config": "fixture"}]
+                def simulate_tools(argv):
+                    if argv[0] == "qemu-img":
+                        Path(argv[-1]).touch()
+                    if argv[0] == "genisoimage":
+                        Path(argv[argv.index("-o") + 1]).touch()
+                patch(r, "run", side_effect=simulate_tools)
+                launches = []
+                def hypervisor(*args):
+                    if args[0] == "create":
+                        if not successful:
+                            raise OSError("VM creation failed")
+                        launches.append("started")
+                    return ""
+                patch(r, "virsh", side_effect=hypervisor)
+                def after_launch(*args):
+                    self.assertEqual(launches, ["started"])
+                record = patch(r, "record_launch", side_effect=after_launch)
+                cfg = CFG | {"trusted_writers": TRUSTED, "deadline_minutes": 30}
+                if successful:
+                    r.once(SLOT, cfg)
+                    record.assert_called_once_with(SLOT, TICKET, registration, registration["name"])
+                else:
+                    with self.assertRaisesRegex(OSError, "VM creation failed"):
+                        r.once(SLOT, cfg)
+                    record.assert_not_called()
+                self.assertIn(r.PRIMARY_LABEL, gh.api.call_args.args[2]["labels"])
 
 if __name__=="__main__":unittest.main()

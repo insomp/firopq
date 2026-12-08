@@ -111,7 +111,7 @@ sudo virsh -c qemu:///system list
 sudo nft list table inet research_runner_guard
 ```
 
-Job logs and uploaded artifacts live in the private Actions run. The hypervisor journal records guest starts, stops and controller failures. For early boot diagnostics during an active guest, use `sudo virsh console research-firopq` (or `research-libsparkpq`), then leave with Ctrl+]. Per-job guest diagnostics disappear on disk cleanup. Keep tokens, bootstrap media and guest disks out of host backups and incident uploads.
+GitHub records which runner handled each job. The host keeps a root-only launch receipt under `/var/lib/research-runners/launch-receipts` with the runner ID, runner name, repository and run attempt. Setup matches those values to the completed job when verifying deployment. The guest has no access to these receipts. Job logs and uploaded artifacts live in the private Actions run. The hypervisor journal records guest starts, stops and controller failures. For early boot diagnostics during an active guest, use `sudo virsh console research-firopq` (or `research-libsparkpq`), then leave with Ctrl+]. Per-job guest diagnostics disappear on disk cleanup. Keep tokens, bootstrap media and guest disks out of host backups and incident uploads.
 
 ## Drain and rollback
 

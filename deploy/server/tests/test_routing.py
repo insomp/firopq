@@ -101,9 +101,12 @@ def test(repo, path):
                 for system in systems:
                     ctx["matrix"] = {"os": system}
                     actual = evaluate(condition, ctx)
-                    expected = (["self-hosted", "linux", "x64", repo + "-research-linux", f"research-run-81763-{attempt}"]
+                    expected = (["self-hosted", "linux", "x64", repo + "-research-linux", "firopq-kvm-primary", f"research-run-81763-{attempt}"]
                                 if use_guest and system.startswith("ubuntu") else system)
-                    assert actual == expected, (workflow_path.name, job_name, ctx, actual, expected)
+                    if isinstance(expected, list):
+                        assert isinstance(actual, list) and sorted(actual) == sorted(expected), (workflow_path.name, job_name, actual, expected)
+                    else:
+                        assert actual == expected, (workflow_path.name, job_name, ctx, actual, expected)
                     total += 1
                 if job_name == "source-access":
                     owner = name.split("/")[0]

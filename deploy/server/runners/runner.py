@@ -29,6 +29,9 @@ HERE = Path(__file__).resolve().parent
 ETC = Path("/etc/research-runners")
 STORE = Path("/var/lib/libvirt/images/research-runners")
 RUNTIME = Path("/run/research-runners")
+LAUNCH_RECEIPTS = Path("/var/lib/research-runners/launch-receipts")
+PRIMARY_LABEL = "firopq-kvm-primary"
+RECEIPT_RETENTION = 30 * 24 * 60 * 60
 BRANCHES = {"main","research/packed-joint-threshold"}
 REPO_IDS = {"firopq":1486923000, "libsparkpq":1486893129}
 GIB = 1024 ** 3
@@ -208,7 +211,7 @@ class GitHub:
                 ticket=ticket_for(slot,item,trusted)
                 if not ticket:continue
                 jobs=self.pages(f"/actions/runs/{ticket['id']}/attempts/{ticket['attempt']}/jobs","jobs")
-                required={wanted,run_label(ticket)}
+                required={wanted,PRIMARY_LABEL,run_label(ticket)}
                 if any(j.get("status")=="queued" and required.issubset(j.get("labels",[])) for j in jobs):
                     return ticket
         return None
@@ -322,6 +325,39 @@ def journal(path, data):
     tmp.write_text(json.dumps(data))
     tmp.replace(path)
 
+def record_launch(slot, ticket, registration, expected_name):
+    runner_id = registration["id"]
+    require(type(runner_id) is int and runner_id > 0 and registration["name"] == expected_name,
+            "GitHub JIT registration does not match the launched runner")
+    receipt = {"repository": repo(slot), "run_id": ticket["id"], "run_attempt": ticket["attempt"],
+               "runner_id": runner_id, "runner_name": expected_name}
+    safe_tree(LAUNCH_RECEIPTS.parent)
+    safe_tree(LAUNCH_RECEIPTS)
+    require(stat.S_IMODE(LAUNCH_RECEIPTS.lstat().st_mode) == 0o700, "launch receipts must be private")
+    # Either a complete receipt appears under its registration ID or nothing does.
+    # Different jobs in the same workflow attempt each have their own registration.
+    path = LAUNCH_RECEIPTS / f"{slot}-{runner_id}.json"
+    with tempfile.NamedTemporaryFile(mode="w", dir=LAUNCH_RECEIPTS, prefix=".launch-") as tmp:
+        json.dump(receipt, tmp)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+        try:
+            os.link(tmp.name, path)
+        except FileExistsError:
+            require(json.loads(private_file(path)) == receipt, "conflicting local runner launch receipt")
+        directory = os.open(LAUNCH_RECEIPTS, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    # Even the longest permitted guest and setup verification window fit within a day.
+    cutoff = time.time() - RECEIPT_RETENTION
+    for old in LAUNCH_RECEIPTS.iterdir():
+        if old.name.startswith(".launch-") or re.fullmatch(r"(?:firopq|libsparkpq)-[0-9]+\.json", old.name):
+            with contextlib.suppress(FileNotFoundError):
+                if old.lstat().st_mtime < cutoff:
+                    old.unlink()
+
 def ensure_unused(slot):
     bridge,net,_=SLOTS[slot]
     require(not (Path("/sys/class/net")/bridge).exists(),"runner bridge name in use")
@@ -365,7 +401,7 @@ def once(slot, cfg, token=None):
                 virsh("net-create",netxml)
                 result=gh.api("/actions/runners/generate-jitconfig","POST",{
                     "name":slot+"-"+uid,"runner_group_id":1,
-                    "labels":["self-hosted","Linux","X64",slot+"-research-linux",run_label(ticket)],"work_folder":"_work"})
+                    "labels":["self-hosted","Linux","X64",slot+"-research-linux",PRIMARY_LABEL,run_label(ticket)],"work_folder":"_work"})
                 state["runner"]=int(result["runner"]["id"]);journal(job/"state.json",state)
                 with tempfile.TemporaryDirectory(dir=RUNTIME) as tmp:
                     seed=Path(tmp)
@@ -378,6 +414,7 @@ def once(slot, cfg, token=None):
                     os.chown(job/filename,-1,guest_gid); (job/filename).chmod(mode)
                 domain=job/"domain.xml";domain.write_text(guest_xml(slot,uid,cfg,job))
                 virsh("create",domain)
+                record_launch(slot,ticket,result["runner"],slot+"-"+uid)
             except BaseException:
                 reap(slot,gh)
                 raise
