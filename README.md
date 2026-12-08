@@ -1,5 +1,7 @@
 # FiroPQ — Firo Core and Spark PQ research integration
 
+[Install the persistent regtest node and isolated Linux Actions runners on Ubuntu](deploy/server/README.md)
+
 [Diversified FIRO and test-token payments, viewing keys and two-node regtest](docs/shielded-v6/README.md)
 
 [Consensus-enforced shielded FIRO, test USDC and test USDT with two signers](docs/shielded-three-assets/README.md)

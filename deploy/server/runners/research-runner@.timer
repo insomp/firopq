@@ -1,0 +1,8 @@
+[Unit]
+Description=Look for trusted private research jobs for %i
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+RandomizedDelaySec=15
+[Install]
+WantedBy=timers.target

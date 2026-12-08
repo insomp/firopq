@@ -1,0 +1,15 @@
+[Unit]
+Description=One GitHub Actions job inside the disposable research guest
+After=docker.service network-online.target
+Requires=docker.service
+[Service]
+Type=oneshot
+User=actions
+Group=actions
+WorkingDirectory=/opt/actions
+Environment=ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/bin/research-guest-gate.sh
+Environment=RUNNER_TOOL_CACHE=/opt/hostedtoolcache
+Environment=AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache
+ExecStart=/usr/local/bin/research-guest-run
+ExecStopPost=+/usr/bin/systemctl --no-block poweroff
+TimeoutStartSec=infinity

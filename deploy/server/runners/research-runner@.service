@@ -1,0 +1,13 @@
+[Unit]
+Description=Disposable KVM GitHub Actions runner for %i
+After=network-online.target libvirtd.service
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/usr/bin/python3 /opt/research-runners/runner.py once %i
+TimeoutStartSec=5h
+TimeoutStopSec=45
+Nice=5

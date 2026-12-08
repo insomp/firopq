@@ -1,0 +1,26 @@
+name: firopq-regtest
+services:
+  node:
+    pull_policy: never
+    image: firopq-regtest:v6-d62ab8b
+    user: "10001:10001"
+    network_mode: none
+    restart: unless-stopped
+    stop_grace_period: 90s
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,mode=1777
+    volumes:
+      - chain:/var/lib/firo
+    healthcheck:
+      test: ["CMD", "firo-cli", "-regtest", "-datadir=/var/lib/firo", "getblockcount"]
+      interval: 15s
+      timeout: 10s
+      start_period: 60s
+      retries: 5
+volumes:
+  chain: {}

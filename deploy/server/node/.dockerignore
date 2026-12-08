@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!build-source.sh
+!run-node.sh
+!verify-node.sh
+!prepared/
+!prepared/firo.tar
+!prepared/firo.tar.sha256
