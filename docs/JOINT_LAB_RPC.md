@@ -47,14 +47,14 @@ python3 -c 'from pathlib import Path; print(Path("joint-public/statement-0.bin")
   build/core/bin/firo-cli -regtest -datadir="$DATA" -rpcport=28882 -stdin pqverifyjointlab
 ```
 
-Expect `"valid": true`, `"statement_bytes": 1324`, approximately 39,150 proof bytes and `"scope": "standalone-research"`. The proof size varies slightly with fresh randomness. To test the other two possible signing subsets, change both filenames to index 1 or 2. Truncation and modifications of the context, fee and commitment must result in false. For a repeatable run covering those cases and collecting CSVs:
+Expect `"valid": true`, `"statement_bytes": 1324`, approximately 35,636 proof bytes for the compact v2 layout and `"scope": "standalone-research"`. The proof size varies slightly with fresh randomness. To test the other two possible signing subsets, change both filenames to index 1 or 2. Truncation and modifications of the context, fee and commitment must result in false. For a repeatable run covering those cases and collecting CSVs:
 
 ```bash
 build/core/bin/firo-cli -regtest -datadir="$DATA" -rpcport=28882 stop
 python3 integration/node/joint_lab_rpc.py --bin build/core/bin --results joint-rpc-results
 ```
 
-The automatic script generates throwaway public fixtures, starts a fresh local node, verifies three valid proofs, checks twelve modified frames and stops the node. It also invokes the native proof generator's internal regression tests. It needs no funded wallet or blocks. The local run passed. The two asset classes and three signer public keys are fixed-format statement fields. The witness is generated centrally; this is a proof of knowledge of two independent key preimages. A multisig signing session with separate devices is still a research task.
+The automatic script generates throwaway public fixtures, starts a fresh local node, verifies six valid proofs across v1 and v2, checks thirty modified frames and stops the node. It also invokes the native proof generator's internal regression tests. It needs no funded wallet or blocks. The original v1 local run is recorded in JOINT_LAB_RESULTS.md. The refreshed script covers both versions. The two asset classes and three signer public keys are fixed-format statement fields. The witness is generated centrally; this is a proof of knowledge of two independent key preimages. A multisig signing session with separate devices is still a research task.
 
 ## Existing offline payment RPCs
 
@@ -71,3 +71,13 @@ python3.11 pq_offline_regtest.py --srcdir="$(dirname "$FIROD")"
 The legacy functional test framework requires Python 3.11 (it imports asyncore). Separate mnemonic-wallet data directories and equal experimental builds are mandatory. See the repository README for syntax and carrier limits. These RPCs do not yet accept the new proof, asset identifiers or threshold policies.
 
 [Research relation, measurements and paper](https://github.com/insomp/libsparkpq/tree/research/joint-assets-threshold/docs/joint-asset-lab)
+
+## Select the proof layout
+
+A tool built with the updated submodule generates a compact v2 statement by default. The verifier dispatches using the statement's fourth byte and binds the version into the transcript. To generate the original layout for interoperability testing:
+
+```bash
+build/core/bin/sparkpq_joint_asset_lab_tool legacy-public v1
+```
+
+Use the same `pqverifyjointlab` command above with the files from `legacy-public`. The node accepts the native wire format for both layouts. Hinted profiles are measured in the library tool. For the wire-format comparison, see the [benchmark and research paper](https://github.com/insomp/libsparkpq/tree/research/joint-assets-threshold/docs/joint-asset-lab/compact).
