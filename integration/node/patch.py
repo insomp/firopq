@@ -27,7 +27,7 @@ replace("validation.cpp","    if (GetBlockWeight(block) > MAX_BLOCK_WEIGHT) {","
 replace("miner.cpp",'#include "miner.h"','#include "miner.h"\n#ifdef SPARKPQ_NODE_LAB\n#include "pq_node.h"\n#endif')
 replace("miner.cpp","    nBlockMaxWeight = DEFAULT_BLOCK_MAX_WEIGHT;","    nBlockMaxWeight = DEFAULT_BLOCK_MAX_WEIGHT;\n#ifdef SPARKPQ_NODE_LAB\n    if (pqnode::enabled()) nBlockMaxWeight = pqnode::MaxBlockWeight()-4000;\n#endif")
 replace("miner.cpp","(MAX_BLOCK_WEIGHT-4000), nBlockMaxWeight)","(\n#ifdef SPARKPQ_NODE_LAB\n        pqnode::MaxBlockWeight()-4000\n#else\n        MAX_BLOCK_WEIGHT-4000\n#endif\n        ), nBlockMaxWeight)")
-for name in ("pq_node.h","pq_node.cpp","pq_wallet.inc","pq_threshold.inc","pq_asset.inc"):
+for name in ("pq_node.h","pq_node.cpp","pq_wallet.inc","pq_threshold.inc","pq_asset.inc","pq_fee_state_test.cpp"):
     shutil.copyfile(here/name,src/name)
 with (src/"CMakeLists.txt").open("a") as f:
     f.write('''\noption(BUILD_SPARKPQ_NODE_LAB "Enable incompatible isolated regtest PQ pool" OFF)
@@ -37,6 +37,13 @@ if(BUILD_SPARKPQ_NODE_LAB)
   endif()
   if(NOT TARGET sparkpq_joint_asset_lab)
     message(FATAL_ERROR "The joint proof RPC laboratory currently requires a Linux build")
+  endif()
+  if(BUILD_TESTS AND TARGET firod)
+    add_executable(sparkpq_fee_state_tests EXCLUDE_FROM_ALL pq_fee_state_test.cpp)
+    get_target_property(firo_daemon_libs firod LINK_LIBRARIES)
+    target_link_libraries(sparkpq_fee_state_tests PRIVATE ${firo_daemon_libs} sparkpq_bloom_experiment sparkpq_joint_asset_lab)
+    apply_wrapped_exception_flags(sparkpq_fee_state_tests)
+    add_test(NAME sparkpq_fee_state_tests COMMAND sparkpq_fee_state_tests)
   endif()
   target_sources(firo_node PRIVATE pq_node.cpp)
   target_link_libraries(firo_node PRIVATE sparkpq_bloom_experiment sparkpq_joint_asset_lab)

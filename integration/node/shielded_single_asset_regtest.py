@@ -337,7 +337,9 @@ class SingleAssetFeeTest(ShieldedThreeAssetTest):
                 if asset == 0:
                     live = self.private/"live-root"
                     self.export_notes(after, live)
-                    fresh, duplicate = self.sign_one(after, live, owner, (1,2), 0, output_dir, asset, fee,
+                    fresh_outputs = self.private/"competing-live-outputs"
+                    self.make_notes(fresh_outputs, chain, [(recipient_key, asset, paid), (owner_address, asset, change)])
+                    fresh, duplicate = self.sign_one(after, live, owner, (1,2), 0, fresh_outputs, asset, fee,
                                                       "alternative-confirmed")
                     assert_equal(duplicate["tags"], stats["tags"])
                     self.controls["competing_pair_at_live_root"] = self.reject_raw(

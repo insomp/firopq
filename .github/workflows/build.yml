@@ -142,6 +142,10 @@ jobs:
           "$testbin" --prove
       - name: Build full Firo daemon and CLI
         run: cmake --build build/core --target firod firo-cli sparkpq_joint_asset_lab_tool sparkpq_threshold_bench sparkpq_packed_threshold_bench sparkpq_shielded_wallet_tool sparkpq_shielded_transfer_tool sparkpq_shielded_wallet_v6_tool sparkpq_shielded_transfer_v6_tool sparkpq_shielded_transfer_v7_tool sparkpq_shielded_transfer_v8_tool --parallel 2
+      - name: Check token fee reservations and ledger capacity
+        run: |
+          cmake --build build/core --target sparkpq_fee_state_tests --parallel 2
+          ctest --test-dir build/core -R '^sparkpq_fee_state_tests$' --no-tests=error --output-on-failure
       - name: Check daemon and CLI
         run: |
           build/core/bin/firod --version
