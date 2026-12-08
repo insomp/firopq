@@ -1,0 +1,16 @@
+{
+  "height5_input_atoms": 4000000000,
+  "fee_atoms": 1000000,
+  "native_reserve": 3998999999,
+  "native_change": 1,
+  "token_atoms": [
+    18446744073709551615,
+    18446744073709551614
+  ],
+  "funded_notes": 3,
+  "txid": "aacc576316fcc0b003a61c2fa2a990de9475492c0c15ce25a89db7ff03e7867d",
+  "change_script_hex": "2102eac07218d8fde6b1c5ac33a37d0ced314a6ab0ca0b2d97ad62d954cb9d2fc03eac",
+  "funding_script_hex": "2102eac07218d8fde6b1c5ac33a37d0ced314a6ab0ca0b2d97ad62d954cb9d2fc03eac",
+  "height5_txid": "3b3a90313ea41b3a153a6cf26cf5490f569a5f1f728c493c5d2c29c63730859a",
+  "confirmed_height": 502
+}

@@ -1,0 +1,20 @@
+{
+  "runtime": "native Linux as non-root using repository service entrypoint and verification script",
+  "uid": 1000,
+  "first_height": 502,
+  "bootstrap_confirmed": true,
+  "issuance_atomic": [
+    1,
+    18446744073709551615,
+    1
+  ],
+  "first_pool_root": "5bc81987e6963440e84d74184dde218948438a4dd5c78493eb1a178624228e13",
+  "private_note_count": 3,
+  "restarted_same_tip": true,
+  "restarted_same_shielded_pool": true,
+  "restarted_native_wallet_ownership": true,
+  "native_rpc_bind": "loopback only",
+  "p2p_listeners": 0,
+  "ordered_node_stops": 2,
+  "static_rpc_password": false
+}

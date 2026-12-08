@@ -8,11 +8,11 @@
 
 [Packed two-device proof, cross-version double-spend tests and measured Firo transaction sizes](docs/packed-joint/README.md)
 
-The experimental regtest daemon supports two offline payments to a shared two-of-three address, private selection of a funded note, and a public per-note tag that blocks a second redemption. Each deposit is 1 regtest FIRO. The spending pair approves a transparent payout and fee. The research branch also contains the earlier single-signer carrier and standalone joint-asset proof.
+The current PQC6 regtest carrier accepts user-selected amounts of native FIRO, test USDC and test USDT. Two of three signers can authorize a shielded payment to an offline recipient. Each asset balances independently and the fee is paid in FIRO. The earlier threshold-funded experiment used 1 FIRO deposits and transparent payouts.
 
 [Funded two-node benchmark](docs/threshold-funded/README.md) · [Manual RPC commands](docs/PRIVATE_THRESHOLD_REGTEST.md) · [Benchmarks and research paper](https://github.com/insomp/libsparkpq/tree/research/joint-assets-threshold/docs/threshold-funded)
 
-The upstream core is pinned to [firoorg/firo 05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c). The funded build uses [insomp/libsparkpq 00fca205](https://github.com/insomp/libsparkpq/commit/00fca205e534bafa2fc96429fac014c0724c6ef0). The new transaction types activate only in the opt-in research build on regtest.
+The upstream core is pinned to [firoorg/firo 05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c). The funded build uses [insomp/libsparkpq ef804905](https://github.com/insomp/libsparkpq/commit/ef8049057a91af243dcd6a16ee65d738edea8fdd). The new transaction types activate only in the opt-in research build on regtest.
 
 ## Checkout and build (Linux)
 

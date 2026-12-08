@@ -7,7 +7,21 @@ namespace v6 = sparkpq::shielded::v6;
 namespace old_notes = pq::wallet;
 namespace new_notes = v6::wallet;
 constexpr CAmount bootstrap_fee = 1000000;
-constexpr std::array<uint64_t,3> issuance{100000000,100000000,80000000};
+using Amounts = std::array<uint64_t,3>;
+constexpr Amounts fixed_issuance{100000000,100000000,80000000};
+// PQA03 is authorized only for the v6 bootstrap. PQA01, PQA02 and all
+// confirmed state-root encodings keep their historical meanings.
+constexpr uint8_t variable_mint_version = 3;
+uint64_t read_rpc_amount(const UniValue& value) {
+    need(value.isStr() || value.isNum(),"asset issuance amount must be a positive integer");
+    const auto& decimal=value.getValStr();
+    need(!decimal.empty() && decimal.front()>='1' && decimal.front()<='9',"asset issuance amount must be a positive integer");
+    uint64_t amount{};
+    const char* end=decimal.data()+decimal.size();
+    const auto parsed=std::from_chars(decimal.data(),end,amount);
+    need(parsed.ec==std::errc{} && parsed.ptr==end,"asset issuance amount out of range or malformed");
+    return amount;
+}
 constexpr size_t max_notes = 63;
 constexpr size_t max_payload = 990000; // Below one full regtest block including its coinbase.
 struct Duplicate : std::exception {};
@@ -35,8 +49,13 @@ struct LegacyWire {
         }
         return tag;
     }
-    static auto issuance_commitment(const Note&,size_t i) {
-        return legacy::values::commit(legacy::values::Opening{uint8_t(i),issuance[i],{}});
+    static bool valid_issuance(const Note& note,size_t asset,uint64_t amount) {
+        const auto expected=legacy::values::commit(legacy::values::Opening{uint8_t(asset),amount,{}});
+        const auto& commitment=note.coin.commitment;
+        if(expected.size()!=2*commitment.size()) return false;
+        for(size_t j=0;j<commitment.size();++j)
+            if(commitment[j]!=uint16_t(expected[2*j]|(uint16_t(expected[2*j+1])<<8)))return false;
+        return true;
     }
 };
 
@@ -56,8 +75,8 @@ struct DiversifiedWire {
     static constexpr auto decode_transfer = v6::transfer::decode;
     static constexpr auto verify = v6::transfer::verify;
     static constexpr auto pack = v6::member::pack_tag;
-    static auto issuance_commitment(const Note& note,size_t i) {
-        return v6::values::commit(v6::values::Opening{uint8_t(i),issuance[i],new_notes::bootstrap_blind(chain(),note,uint8_t(i))});
+    static bool valid_issuance(const Note& note,size_t asset,uint64_t amount) {
+        return new_notes::verify_bootstrap_note(chain(),note,uint8_t(asset),amount);
     }
 };
 
@@ -66,7 +85,10 @@ struct Pool {
     using Note = typename Wire::Note;
     using Transfer = typename Wire::Transfer;
     using Tag = typename Wire::Tag;
-    using Genesis = std::array<Note,3>;
+    struct Genesis {
+        Amounts amounts;
+        std::array<Note,3> notes;
+    };
     struct State {
         CAmount reserve{};
         std::vector<Note> ledger;
@@ -85,9 +107,16 @@ struct Pool {
         const auto first=r.bytes.begin()+r.pos;
         r.pos+=count;return {first,first+count};
     }
-    static Genesis read_genesis(ThresholdReader& r) {
-        Genesis g;
-        for(auto& note:g)note=Wire::decode_note(take(r,Wire::note_size));
+    static Genesis read_genesis(ThresholdReader& r,bool explicit_amounts) {
+        Genesis g{fixed_issuance,{}};
+        if(explicit_amounts) {
+            for(auto& amount:g.amounts){
+                amount=r.number(8);
+                need(amount>0,"asset issuance amount must be positive");
+            }
+            need(g.amounts[0]<=uint64_t(MAX_MONEY),"asset native issuance amount out of range");
+        }
+        for(auto& note:g.notes)note=Wire::decode_note(take(r,Wire::note_size));
         return g;
     }
     static pq::Bytes encode_state(const State& state) {
@@ -136,18 +165,19 @@ struct Pool {
     static pq::Seed prevout_id(const COutPoint& out) { return pq::funding_id(chain(),seed(out.hash),out.n); }
     static Operation decode(const CTransaction& tx) {
         const auto& bytes=tx.vExtraPayload;
-        const std::array<uint8_t,4> magic{'P','Q','A',Wire::payload_version};
-        need(handles(tx) && bytes.size()>=magic.size() && bytes.size()<=max_payload &&
-             std::equal(magic.begin(),magic.end(),bytes.begin()),"asset payload");
+        need(handles(tx) && bytes.size()>=4 && bytes.size()<=max_payload &&
+             bytes[0]=='P' && bytes[1]=='Q' && bytes[2]=='A',"asset payload");
+        const bool variable=Wire::version==6 && tx.nType==Wire::mint && bytes[3]==variable_mint_version;
+        need(bytes[3]==Wire::payload_version || variable,"asset payload version");
         ThresholdReader r{bytes,4};
         Operation t;t.before=read_state(r);
-        if(tx.nType==Wire::mint)t.body=read_genesis(r);
+        if(tx.nType==Wire::mint)t.body=read_genesis(r,variable);
         else t.body=Wire::decode_transfer(take(r,bytes.size()-r.pos));
         need(r.pos==bytes.size(),"trailing asset bytes");
         return t;
     }
-    static pq::Bytes payload(const State& before,const pq::Bytes& body) {
-        pq::Bytes bytes{'P','Q','A',Wire::payload_version};
+    static pq::Bytes payload(const State& before,const pq::Bytes& body,uint8_t version=Wire::payload_version) {
+        pq::Bytes bytes{'P','Q','A',version};
         const auto state=encode_state(before);
         need(bytes.size()+state.size()+body.size()<=max_payload,"asset transaction size");
         bytes.insert(bytes.end(),state.begin(),state.end());
@@ -160,15 +190,11 @@ struct Pool {
     }
     static void issue(State& state,const Genesis& genesis) {
         need(state.reserve==0 && state.ledger.empty() && state.spent.empty(),"asset genesis prior");
-        for(size_t i=0;i<genesis.size();++i) {
-            const auto expected=Wire::issuance_commitment(genesis[i],i);
-            const auto& commitment=genesis[i].coin.commitment;
-            need(expected.size()==2*commitment.size(),"asset issuance commitment width");
-            for(size_t j=0;j<commitment.size();++j)
-                need(commitment[j]==uint16_t(expected[2*j]|(uint16_t(expected[2*j+1])<<8)),"asset issuance commitment");
-            append(state,genesis[i]);
+        for(size_t i=0;i<genesis.notes.size();++i) {
+            need(Wire::valid_issuance(genesis.notes[i],i,genesis.amounts[i]),"asset issuance commitment");
+            append(state,genesis.notes[i]);
         }
-        state.reserve=issuance[0];
+        state.reserve=CAmount(genesis.amounts[0]);
     }
     static void apply(State& state,const Transfer& tx,bool check_spent) {
         need(tx.fee<=uint64_t(state.reserve),"asset fee exceeds reserve");
@@ -186,7 +212,8 @@ struct Pool {
         if(auto genesis=std::get_if<Genesis>(&op.body)) {
             need(source.IsCoinBase() && source.nHeight==Wire::bootstrap_height && input.prevout.n==0 &&
                  !source.out.scriptPubKey.IsUnspendable() && !marker_any(source.out.scriptPubKey),"asset singleton bootstrap outpoint");
-            need(source.out.nValue>=CAmount(issuance[0])+bootstrap_fee,"asset bootstrap reserve");
+            need(source.out.nValue>=bootstrap_fee &&
+                 genesis->amounts[0]<=uint64_t(source.out.nValue-bootstrap_fee),"asset bootstrap reserve");
             issue(op.before,*genesis);
             std::vector<CTxOut> out{CTxOut(op.before.reserve,script(op.before))};
             const auto change=source.out.nValue-op.before.reserve-bootstrap_fee;
@@ -241,16 +268,22 @@ struct Pool {
         } catch(const std::exception& e){throw JSONRPCError(RPC_MISC_ERROR,e.what());}
     }
     static UniValue bootstrap_rpc(const JSONRPCRequest& r) {
-        require_rpc(r,1," bootstrap_bundle_hex (three ordered genesis notes)");
+        const bool variable=Wire::version==6 && r.params.size()==4;
+        require_rpc(r,variable?4:1,Wire::version==6
+            ? " bootstrap_bundle_hex [firo_atomic usdc_atomic usdt_atomic] (three positive integer amounts in base units)"
+            : " bootstrap_bundle_hex (three ordered genesis notes)");
         try {
             need(r.params[0].isStr() && r.params[0].get_str().size()==6*Wire::note_size,"asset bootstrap bundle size");
-            const auto bytes=ParseHexV(r.params[0],"bootstrap bundle");
+            const auto records=ParseHexV(r.params[0],"bootstrap bundle");
+            pq::Bytes body;
+            if(variable)for(size_t i=1;i<=3;++i)t3number(body,read_rpc_amount(r.params[i]),8);
+            body.insert(body.end(),records.begin(),records.end());
             CMutableTransaction tx;tx.nVersion=3;tx.nType=Wire::mint;
             {
                 LOCK(cs_main);need(chainActive.Height()>=Wire::bootstrap_height,"missing asset funding block");
                 CBlock block;need(ReadBlockFromDisk(block,chainActive[Wire::bootstrap_height],Params().GetConsensus()),"read asset funding block");
                 tx.vin.emplace_back(COutPoint(block.vtx.at(0)->GetHash(),0));
-                tx.vExtraPayload=payload(State{},bytes);
+                tx.vExtraPayload=payload(State{},body,variable?variable_mint_version:Wire::payload_version);
                 CTransaction draft(tx);tx.vout=outputs(draft,decode(draft),*pcoinsTip);
             }
             return t3submit(r,tx,true);

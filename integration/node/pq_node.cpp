@@ -11,6 +11,7 @@
 #include "utilstrencodings.h"
 #include "validation.h"
 #include <carrier.hpp>
+#include <charconv>
 #include <joint_asset_lab.hpp>
 #include <shielded_note.hpp>
 #include <shielded_note_v6.hpp>
@@ -206,7 +207,7 @@ bool CheckInputs(const CTransaction& tx,CValidationState& state,const CCoinsView
 void RegisterRPC(CRPCTable& table){
  static const CRPCCommand cmd[]={
  {"rawtransactions","pqasset6pool",&asset::V6::pool_rpc,true,{}},
- {"rawtransactions","pqasset6bootstrap",&asset::V6::bootstrap_rpc,true,{"bootstrap_bundle_hex"}},
+ {"rawtransactions","pqasset6bootstrap",&asset::V6::bootstrap_rpc,true,{"bootstrap_bundle_hex","firo_atomic","usdc_atomic","usdt_atomic"}},
  {"rawtransactions","pqasset6raw",&asset::V6::raw_rpc,true,{"transfer_frame_hex"}},
  {"rawtransactions","pqassetpool",&asset::V5::pool_rpc,true,{}},
  {"rawtransactions","pqassetbootstrap",&asset::V5::bootstrap_rpc,true,{"bootstrap_bundle_hex"}},

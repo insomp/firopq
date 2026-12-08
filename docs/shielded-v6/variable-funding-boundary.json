@@ -1,0 +1,24 @@
+{
+  "height5_input_atoms": 4000000000,
+  "fee_atoms": 1000000,
+  "native_reserve": 3999000000,
+  "native_change": 0,
+  "token_atoms": [
+    18446744073709551615,
+    18446744073709551614
+  ],
+  "funded_notes": 3,
+  "txid": "b9b43e6397cc4d75c17f91ada08d7f3c88b884740549f4b005cef28368c6c568",
+  "rejections": {
+    "uint64_overflow": "asset issuance amount out of range or malformed",
+    "negative": "asset issuance amount must be a positive integer",
+    "fractional": "asset issuance amount out of range or malformed",
+    "exponent": "asset issuance amount out of range or malformed",
+    "zero": "asset issuance amount must be a positive integer",
+    "leading_zero": "asset issuance amount must be a positive integer",
+    "bool": "asset issuance amount must be a positive integer",
+    "native_funding_one_short": "asset bootstrap reserve",
+    "native_moneyrange": "asset native issuance amount out of range",
+    "wrong_amount_with_valid_notes": "asset issuance commitment"
+  }
+}
