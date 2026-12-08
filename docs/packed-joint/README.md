@@ -13,6 +13,8 @@ Both AC retries used fresh signed transactions after AB confirmed. Each passed c
 
 [Public spend and admission measurements](local-jfs2/spends.csv) · [Offline funding measurements](local-jfs2/funding.csv) · [Reproduce with the regtest RPCs](../PRIVATE_THRESHOLD_REGTEST.md#packed-module-lwr-two-signer-experiment)
 
+An independent hosted build of commit `21873aa` repeated the test on fresh nodes. AB and BC confirmed with 99,413 B and 99,435 B proofs, respectively. Their complete Firo transactions measured 105,456 B and 105,542 B. The receiving node rejected AC's fresh JFS2 and JFS1 attempts on the same spent tag. The standalone asset RPC and the native offline recipient regression also passed in this build. [Hosted workflow](https://github.com/insomp/firopq/actions/runs/47995547117) · [Hosted spend data](hosted-jfs2/spends.csv) · [Hosted funding data](hosted-jfs2/funding.csv)
+
 The Firo carrier allows ten funded notes per pool. The separate large-population size benchmark measures 2²⁴ different headers, of which two hold funds. The formal parameter and sign-response gaps remain open. [Library benchmark and security audit](https://github.com/insomp/libsparkpq/blob/research/packed-joint-threshold/docs/packed-joint/paper-optimization.md)
 
 ## Multi-asset status and next funded test
