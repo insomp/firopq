@@ -1,0 +1,141 @@
+{
+  "bootstrap_txid": "c93c37aa377ed1f52bd3aeeb145a9a60bcc2fc668b100fb9c2411f1042f6d19c",
+  "bootstrap_native_atoms": 100000000,
+  "test_asset_decimals": 6,
+  "issued_test_token_atoms": [
+    100000000,
+    80000000
+  ],
+  "recipient_atoms": [
+    99000000,
+    60000000,
+    80000000
+  ],
+  "change_test_usdc_atoms": 40000000,
+  "return_to_original_offline_address_atoms": [
+    98000000,
+    30000000,
+    30000000,
+    80000000
+  ],
+  "independent_nodes": 2,
+  "final_ledger_notes": 11,
+  "final_spent_tags": 6,
+  "final_collateral_atoms": 98000000,
+  "controls": {
+    "wrong_issuance_commitment": [
+      "asset issuance commitment",
+      "asset issuance commitment"
+    ],
+    "unauthorized_issuance_outpoint": [
+      "16: pq-invalid-asset-transition",
+      "16: pq-invalid-asset-transition"
+    ],
+    "one_signer": "shielded transfer: shielded device key or approved intent missing\nshielded transfer: device channel closed before completing round",
+    "native_carrier_one_atom": [
+      "16: pq-invalid-asset-transition",
+      "16: pq-invalid-asset-transition"
+    ],
+    "changed_proof": [
+      "16: pq-invalid-asset-transition",
+      "16: pq-invalid-asset-transition"
+    ],
+    "altered_proved_native_fee": [
+      "16: pq-invalid-asset-transition",
+      "16: pq-invalid-asset-transition"
+    ],
+    "substituted_inflated_token_output": [
+      "16: pq-invalid-asset-transition",
+      "16: pq-invalid-asset-transition"
+    ],
+    "AC_fresh_conflict": [
+      "16: pq-asset-duplicate-tag",
+      "16: pq-asset-duplicate-tag"
+    ],
+    "reorg": {
+      "block": "6020ee87d1170b55a523847a08b96c34b91d2ec541d85ba5ef30673776c69869",
+      "rolled_back_root": "f3e9edb89b2ce8666658b0502656c31ed3a53a4ddcc980ba13a8769de5ffa2a7",
+      "restored_root": "df0a0f939a2d73b9e13e866729ec9189591a7d66e98b81ee186024526bf658ab",
+      "validators": 2
+    }
+  },
+  "attempts": [
+    {
+      "frame_bytes": 270220,
+      "proof_body_bytes": 259204,
+      "membership_body_bytes": 167685,
+      "value_body_bytes": 43458,
+      "approval_body_bytes": 48029,
+      "joint_attempts": 20,
+      "membership_ms": 1400.5,
+      "joint_ms": 4613.68,
+      "prover_wall_ms": 6045.352,
+      "verifier_wall_ms": 868.252,
+      "case": "AB",
+      "signer_slots": [
+        0,
+        1
+      ],
+      "previous_root": "18335766ba8d252ac0149f1eb85b0d2968d72d1775a352dbc9afcf07524af2de",
+      "fee": 1000000,
+      "tags": [
+        "dec897e86b363f53d3b4abe804e096775beac3072815d7b559ae959fa59147e7e9f4b552c03aa19d2b21b07479e12739fb02e8c94273d138065a16c993bf7de2",
+        "1e5f10054ab4d34bf67935163a7badb6e3a0bc9d927b627a6f79e7aa2b04954fa6186017a16103a4cf1b0119fd1a5ed9f58e3ed55da4955d19367811a33ca600",
+        "9cb4a87a36afec13674e673128a52bc16146eb21f412238ec144a8f27cd66331e0b1eafef3dbf1dfcd254f96b72748a8d7342cd38ac3053d0e11a987b4c0267e"
+      ],
+      "txid": "47afe41cf9148b8f8675d84c03977efb77af7911f8599ce675a2c7f6f1823efe",
+      "transaction_bytes": 277757
+    },
+    {
+      "frame_bytes": 270246,
+      "proof_body_bytes": 259230,
+      "membership_body_bytes": 167710,
+      "value_body_bytes": 43472,
+      "approval_body_bytes": 48016,
+      "joint_attempts": 16,
+      "membership_ms": 988.298,
+      "joint_ms": 4124.24,
+      "prover_wall_ms": 5141.477,
+      "verifier_wall_ms": 1010.836,
+      "case": "AC-retry",
+      "signer_slots": [
+        0,
+        2
+      ],
+      "previous_root": "f3e9edb89b2ce8666658b0502656c31ed3a53a4ddcc980ba13a8769de5ffa2a7",
+      "fee": 1000000,
+      "tags": [
+        "dec897e86b363f53d3b4abe804e096775beac3072815d7b559ae959fa59147e7e9f4b552c03aa19d2b21b07479e12739fb02e8c94273d138065a16c993bf7de2",
+        "1e5f10054ab4d34bf67935163a7badb6e3a0bc9d927b627a6f79e7aa2b04954fa6186017a16103a4cf1b0119fd1a5ed9f58e3ed55da4955d19367811a33ca600",
+        "9cb4a87a36afec13674e673128a52bc16146eb21f412238ec144a8f27cd66331e0b1eafef3dbf1dfcd254f96b72748a8d7342cd38ac3053d0e11a987b4c0267e"
+      ],
+      "transaction_bytes": 287867
+    },
+    {
+      "frame_bytes": 270233,
+      "proof_body_bytes": 259217,
+      "membership_body_bytes": 167719,
+      "value_body_bytes": 43445,
+      "approval_body_bytes": 48021,
+      "joint_attempts": 2,
+      "membership_ms": 755.104,
+      "joint_ms": 703.125,
+      "prover_wall_ms": 1527.998,
+      "verifier_wall_ms": 928.648,
+      "case": "BC-return",
+      "signer_slots": [
+        1,
+        2
+      ],
+      "previous_root": "f3e9edb89b2ce8666658b0502656c31ed3a53a4ddcc980ba13a8769de5ffa2a7",
+      "fee": 1000000,
+      "tags": [
+        "1c9d54ae3240959ff5e7aa41e916ad608686e05844ac4dc478a7fa7cdfa4924c1fc4a87c0e6f9c3eec5e83314875061b48e1c52d73f5bb977904649bd2f65478",
+        "be8ce0e2f2a8fc56a36b8e1a4a67d6530ce05711dd6ceaa3f16346f51151095a5968acfc36e895949e839d679cda6fa65ed88c4c7e378c267309ea3f4db0950e",
+        "4fad706428da421c35096fabd42bda1bc29ef3aa6a60ec6c6420520909c6ec1b230aad003ebc6fb00c5f0dc07566c36d0abc522027c9d33c6d32fd1bdb67cdeb"
+      ],
+      "txid": "178c58279aa576f86f1e28050540de26bc4f228464a4f10f445eb5ad35eddf60",
+      "transaction_bytes": 287854
+    }
+  ]
+}

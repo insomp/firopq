@@ -1,5 +1,7 @@
 # FiroPQ — Firo Core and Spark PQ research integration
 
+[Consensus-enforced shielded FIRO, test USDC and test USDT with two signers](docs/shielded-three-assets/README.md)
+
 [Packed two-device proof, cross-version double-spend tests and measured Firo transaction sizes](docs/packed-joint/README.md)
 
 The experimental regtest daemon supports two offline payments to a shared two-of-three address, private selection of a funded note, and a public per-note tag that blocks a second redemption. Each deposit is 1 regtest FIRO. The spending pair approves a transparent payout and fee. The research branch also contains the earlier single-signer carrier and standalone joint-asset proof.

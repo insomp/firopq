@@ -12,6 +12,8 @@
 #include "validation.h"
 #include <carrier.hpp>
 #include <joint_asset_lab.hpp>
+#include <shielded_note.hpp>
+#include <shielded_transfer.hpp>
 #include <packed_wire.hpp>
 #include <threshold_wire.hpp>
 #include <string_view>
@@ -40,7 +42,7 @@ bool typed(const CTransaction& t){return t.nType==TRANSACTION_MINT_PQ_OFFLINE||t
 pq::Seed seed(const uint256& h){pq::Seed s{};std::copy(h.begin(),h.end(),s.begin());return s;}
 pq::Seed chain(){return seed(Params().GenesisBlock().GetHash());}
 const pq::OfflineSuite& suite(){static const pq::OfflineSuite s(pc::setup_seed(chain(),2));return s;}
-bool marker_any(const CScript& s){return s.size()==39&&s[0]==36&&s[1]=='P'&&s[2]=='Q'&&s[3]=='C'&&(s[4]==1||s[4]==2||s[4]==3||s[4]==4)&&s[37]==OP_DROP&&s[38]==OP_TRUE;}
+bool marker_any(const CScript& s){return s.size()==39&&s[0]==36&&s[1]=='P'&&s[2]=='Q'&&s[3]=='C'&&(s[4]==1||s[4]==2||s[4]==3||s[4]==4||s[4]==5)&&s[37]==OP_DROP&&s[38]==OP_TRUE;}
 bool marker(const CScript& s){return marker_any(s)&&s[4]==2;}
 pq::Seed marker_root(const CScript& s){need(marker(s),"carrier script");pq::Seed a{};std::copy_n(s.begin()+5,32,a.begin());return a;}
 CScript script(const pq::Seed& h){std::vector<unsigned char> p{'P','Q','C',2};p.insert(p.end(),h.begin(),h.end());return CScript()<<p<<OP_DROP<<OP_TRUE;}
@@ -75,6 +77,7 @@ std::vector<CTxIn> inputs(const UniValue& a){
  return v;
 }
 #include "pq_threshold.inc"
+#include "pq_asset.inc"
 bool threshold_type(const CTransaction& tx) {
     return ThresholdV3::handles(tx) || PackedV4::handles(tx);
 }
@@ -137,11 +140,20 @@ UniValue pqverifyjointlab(const JSONRPCRequest& r) {
 #endif
 }
 bool enabled(){return Params().NetworkIDString()=="regtest";}
-bool IsOffline(const CTransaction& tx){return enabled()&&(typed(tx)||threshold_type(tx));}
+bool IsOffline(const CTransaction& tx){return enabled()&&(typed(tx)||threshold_type(tx)||asset::handles(tx));}
 unsigned MaxBlockWeight(){return enabled()?4000000U:MAX_BLOCK_WEIGHT;}
 bool CheckShape(const CTransaction& tx,CValidationState& state){
- if(!enabled()){if(typed(tx)||threshold_type(tx))return state.DoS(100,false,REJECT_INVALID,"pq-regtest-only");return true;}
+ if(!enabled()){if(typed(tx)||threshold_type(tx)||asset::handles(tx))return state.DoS(100,false,REJECT_INVALID,"pq-regtest-only");return true;}
  size_t count=0;for(auto& o:tx.vout)count+=marker_any(o.scriptPubKey);
+ if(asset::handles(tx)){
+  const bool mint=tx.nType==TRANSACTION_MINT_PQ_ASSET;
+  if(tx.nVersion!=3 || tx.IsCoinBase() || tx.HasNoRegularInputs() || tx.HasPrivateInputs() ||
+     tx.IsSparkTransaction() || tx.IsZerocoinTransaction() || tx.IsSigmaMint() || tx.IsLelantusMint() ||
+     tx.vin.size()!=1 || tx.vout.empty() || tx.vout.size()>(mint?2u:1u) || count!=1 ||
+     !asset::marker_matches(tx.vout[0].scriptPubKey) || tx.vExtraPayload.empty() || tx.vExtraPayload.size()>asset::max_payload)
+   return state.DoS(100,false,REJECT_INVALID,"pq-asset-shape");
+  return true;
+ }
  if(threshold_type(tx)){
   if(tx.vout.empty())return state.DoS(100,false,REJECT_INVALID,"pq-threshold-shape");
   const CScript& carrier = tx.vout[0].scriptPubKey;
@@ -159,7 +171,14 @@ bool CheckShape(const CTransaction& tx,CValidationState& state){
  return true;
 }
 bool CheckInputs(const CTransaction& tx,CValidationState& state,const CCoinsViewCache& view){
- if(!enabled())return (!typed(tx)&&!threshold_type(tx))||state.DoS(100,false,REJECT_INVALID,"pq-regtest-only");
+ if(!enabled())return (!typed(tx)&&!threshold_type(tx)&&!asset::handles(tx))||state.DoS(100,false,REJECT_INVALID,"pq-regtest-only");
+ if(asset::handles(tx)){
+  try{
+   need(tx.vout==asset::outputs(tx,asset::decode(tx),view),"asset output root/value mismatch");
+   return true;
+  }catch(const asset::Duplicate&){return state.DoS(100,false,REJECT_INVALID,"pq-asset-duplicate-tag");}
+  catch(const std::exception& e){return state.DoS(100,false,REJECT_INVALID,"pq-invalid-asset-transition",false,e.what());}
+ }
  if(threshold_type(tx)){
   try{
    auto expected = ThresholdV3::handles(tx)
@@ -182,6 +201,9 @@ bool CheckInputs(const CTransaction& tx,CValidationState& state,const CCoinsView
 }
 void RegisterRPC(CRPCTable& table){
  static const CRPCCommand cmd[]={
+ {"rawtransactions","pqassetpool",&asset::pool_rpc,true,{}},
+ {"rawtransactions","pqassetbootstrap",&asset::bootstrap_rpc,true,{"bootstrap_bundle_hex"}},
+ {"rawtransactions","pqassetraw",&asset::raw_rpc,true,{"transfer_frame_hex"}},
  {"rawtransactions","pqthresholdpool",&ThresholdV3::pool_rpc,true,{}},
  {"rawtransactions","pqthresholdintent",&ThresholdV3::intent_rpc,true,{"exit_address","fee_atomic"}},
  {"rawtransactions","pqthresholdmint",&ThresholdV3::mint_rpc,true,{"funding","coin_hex","fee_atomic"}},

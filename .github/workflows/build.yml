@@ -69,7 +69,7 @@ jobs:
           test -x "$testbin"
           "$testbin" --prove
       - name: Build full Firo daemon and CLI
-        run: cmake --build build/core --target firod firo-cli sparkpq_joint_asset_lab_tool sparkpq_threshold_bench sparkpq_packed_threshold_bench --parallel 2
+        run: cmake --build build/core --target firod firo-cli sparkpq_joint_asset_lab_tool sparkpq_threshold_bench sparkpq_packed_threshold_bench sparkpq_shielded_wallet_tool sparkpq_shielded_transfer_tool --parallel 2
       - name: Check daemon and CLI
         run: |
           build/core/bin/firod --version
@@ -79,6 +79,19 @@ jobs:
           python-version: '3.11'
       - name: Joint proof public verification RPC
         run: python3 integration/node/joint_lab_rpc.py --bin build/core/bin --results build/joint-lab-results
+      - name: Fund and spend shielded three-asset notes on two regtest nodes
+        run: |
+          export FIROD="$PWD/build/core/bin/firod"
+          export FIROCLI="$PWD/build/core/bin/firo-cli"
+          export SHIELDED_WALLET_TOOL="$PWD/build/core/bin/sparkpq_shielded_wallet_tool"
+          export SHIELDED_TRANSFER_TOOL="$PWD/build/core/bin/sparkpq_shielded_transfer_tool"
+          export SHIELDED_RESULTS="$PWD/build/shielded-three-asset"
+          export PYTHONPATH="$PWD/build/firo/qa/rpc-tests"
+          python3 integration/node/shielded_three_asset_regtest.py --srcdir="$PWD/build/core/bin"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shielded-three-asset-consensus
+          path: build/shielded-three-asset/result.json
       - name: Transfer FIRO, test USDC and test USDT on two regtest nodes
         run: |
           export FIROD="$PWD/build/core/bin/firod"
