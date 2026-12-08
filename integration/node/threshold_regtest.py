@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Exercise funded private threshold payments on two independent Firo regtest nodes."""
+import csv
+from decimal import Decimal
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+from test_framework.test_framework import BitcoinTestFramework
+from test_framework.util import (
+    JSONRPCException, assert_equal, assert_raises_jsonrpc, connect_nodes_bi, start_nodes,
+)
+
+PRINCIPAL, MINT_FEE, EXIT_FEE = 100000000, 1000000, 2000000
+
+
+class ThresholdRegtest(BitcoinTestFramework):
+    def __init__(self):
+        super().__init__()
+        self.num_nodes = 2
+        self.setup_clean_chain = True
+
+    def setup_network(self):
+        self.nodes = start_nodes(2, self.options.tmpdir,
+                                 extra_args=[["-usemnemonic=1"], ["-usemnemonic=1"]], timewait=240)
+        connect_nodes_bi(self.nodes, 0, 1)
+        self.is_network_split = False
+        self.sync_all()
+
+    def run_test(self):
+        first, second = self.nodes
+        first.generate(501)
+        self.sync_all()
+        result = Path(os.environ["THRESHOLD_RESULTS"]).resolve()
+        result.mkdir(parents=True, exist_ok=False)
+        exe = Path(os.environ["THRESHOLD_TOOL"]).resolve()
+
+        def tool(*args):
+            return subprocess.run([str(exe), *map(str, args)], text=True, check=True,
+                                  stdout=subprocess.PIPE, timeout=600).stdout
+
+        def fund(node, outpoint, coin, addr, chain):
+            row = next(csv.DictReader(io.StringIO(tool("pay", chain, addr, coin))))
+            txid = node.pqthresholdmint(json.dumps([outpoint]), coin.read_bytes().hex(), str(MINT_FEE))
+            assert txid in node.getrawmempool()
+            row["firo_transaction_bytes"] = len(bytes.fromhex(node.getrawtransaction(txid)))
+            node.generate(1)
+            self.sync_all()
+            assert node.gettxout(txid, 0, False)
+            return row
+
+        def attempt(slots, idx, case, private, files, duplicate=False):
+            old = first.pqthresholdpool()
+            assert_equal(old, second.pqthresholdpool())
+            dest = first.getnewaddress()
+            skeleton = first.createrawtransaction([], {dest: Decimal("1")})
+            script = first.decoderawtransaction(skeleton)["vout"][0]["scriptPubKey"]["hex"]
+            ctx = first.pqthresholdintent(dest, str(EXIT_FEE))
+            assert_equal(ctx["previous_root"], old["root"])
+            assert_equal(ctx["destination"], script)
+            assert_equal(ctx["principal"], PRINCIPAL)
+            context = result / (case+"-context.bin")
+            context.write_bytes(bytes.fromhex(ctx["context"]))
+            frame = result / (case+"-spend.bin")
+            for slot in slots:
+                tool("approve-context", private/f"device-{slot}", context, script, EXIT_FEE)
+            row = next(csv.DictReader(io.StringIO(tool("spendctx-reviewed", context, private, *slots,
+                                                       idx, frame, *files))))
+            for slot in slots:
+                (private/f"device-{slot}"/"approved-context.bin").unlink()
+            assert_equal(tool("inspect", frame).strip(), row["tag"])
+            assert_equal(int(row["wire_bytes"]), frame.stat().st_size)
+            # The independent node runs the actual admission checks, including the retry.
+            raw = first.pqthresholdraw(dest, str(EXIT_FEE), frame.read_bytes().hex())
+            size = len(bytes.fromhex(raw))
+            decoded = second.decoderawtransaction(raw)
+            assert_equal(decoded["vin"][0]["txid"], old["txid"])
+            assert_equal(decoded["vin"][0]["vout"], old["vout"])
+            before_mempool = second.getrawmempool()
+            start = time.monotonic()
+            if duplicate:
+                try:
+                    second.sendrawtransaction(raw)
+                except JSONRPCException as e:
+                    assert "pq-threshold-duplicate-tag" in e.error["message"], e.error
+                    reason = "pq-threshold-duplicate-tag"
+                else:
+                    raise AssertionError("current-state AC double spend was admitted")
+                ms = 1000*(time.monotonic()-start)
+                assert_equal(first.pqthresholdpool(), old)
+                assert_equal(second.pqthresholdpool(), old)
+                assert_equal(second.getrawmempool(), before_mempool)
+                assert second.gettxout(old["txid"], old["vout"], True)
+            else:
+                txid = second.sendrawtransaction(raw)
+                ms = 1000*(time.monotonic()-start)
+                assert txid in second.getrawmempool()
+                second.generate(1)
+                self.sync_all()
+                assert_equal(int(Decimal(str(second.gettxout(txid,1,False)["value"]))*PRINCIPAL),PRINCIPAL-EXIT_FEE)
+                updated = second.pqthresholdpool()
+                assert_equal(updated, first.pqthresholdpool())
+                assert_equal(updated["pool_atomic"], old["pool_atomic"]-PRINCIPAL)
+                assert_equal(set(updated["tags"]), set(old["tags"]) | {row["tag"]})
+                reason = "confirmed"
+            row.update(case=case, previous_root=old["root"], admission_ms=round(ms,3),
+                       firo_transaction_bytes=size, result=reason)
+            print("THRESHOLD_RESULT "+json.dumps(row,sort_keys=True),flush=True)
+            return row
+
+        a_fund = {"txid":first.getblock(first.getblockhash(2))["tx"][0],"vout":0}
+        with tempfile.TemporaryDirectory(prefix="threshold-devices-") as work:
+            work = Path(work)
+            private, addr = work/"receiver", work/"address.bin"
+            chain = first.pqthresholdpool()["chain"]
+            tool("init",chain,private,addr)
+            # All recipient processes have exited. Only the exported address is given to either payer.
+            parked = work/"offline"
+            private.rename(parked)
+            files = [result/"note-0.bin",result/"note-1.bin"]
+            payments = [fund(first,a_fund,files[0],addr,chain)]
+            # Lock the distinguished bootstrap coin before general wallet coin selection.
+            second_address = second.getnewaddress()
+            txid = first.sendtoaddress(second_address, Decimal("2"))
+            first.generate(1)
+            self.sync_all()
+            tx = second.decoderawtransaction(second.gettransaction(txid)["hex"])
+            vout = next(x["n"] for x in tx["vout"] if second_address in x["scriptPubKey"].get("addresses", []))
+            payments.append(fund(second,{"txid":txid,"vout":vout},files[1],addr,chain))
+            parked.rename(private)
+            pool = first.pqthresholdpool()
+            assert_equal(pool, second.pqthresholdpool())
+            assert_equal(pool["coins"], [p.read_bytes().hex() for p in files])
+            assert_equal(pool["pool_atomic"], 2*PRINCIPAL)
+            assert_equal(pool["tags"], [])
+            carrier = {"txid":pool["txid"], "vout":pool["vout"]}
+            normal = first.createrawtransaction([carrier], {first.getnewaddress():Decimal("1")})
+            try:
+                second.sendrawtransaction(normal)
+            except JSONRPCException:
+                pass
+            else:
+                raise AssertionError("ordinary transaction spent the threshold pool")
+            assert_raises_jsonrpc(-8,"wrong carrier version",first.pqcontext,json.dumps([carrier]))
+            assert_equal(first.getpqpool()["coins"],0)
+            ab = attempt((0,1),0,"AB",private,files)
+            ac = attempt((0,2),0,"AC-retry",private,files,True)
+            assert_equal(ac["tag"],ab["tag"])
+            assert ac["previous_root"]!=ab["previous_root"]
+            bc = attempt((1,2),1,"BC",private,files)
+            assert bc["tag"]!=ab["tag"]
+            assert_equal(bc["previous_root"],ac["previous_root"])
+            final = first.pqthresholdpool()
+            assert_equal(final["pool_atomic"],0)
+            assert_equal(len(final["tags"]),2)
+            for name,rows in [("funding.csv",payments),("spends.csv",[ab,ac,bc])]:
+                with (result/name).open("w",newline="") as out:
+                    writer=csv.DictWriter(out,fieldnames=rows[0].keys())
+                    writer.writeheader()
+                    writer.writerows(rows)
+            print("PASS two funded offline receipts, AB/BC redemptions, fresh AC duplicate tag rejected by independent node")
+
+
+if __name__=="__main__":
+    ThresholdRegtest().main()

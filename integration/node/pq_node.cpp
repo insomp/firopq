@@ -12,19 +12,20 @@
 #include "validation.h"
 #include <carrier.hpp>
 #include <joint_asset_lab.hpp>
-#include <algorithm>
-#include <stdexcept>
-#ifdef SPARKPQ_NATIVE_WALLET
+#include <threshold_wire.hpp>
 #include "base58.h"
 #include "chain.h"
 #include "primitives/block.h"
 #include "crypto/sha256.h"
+#include <optional>
+#include <algorithm>
+#include <stdexcept>
+#ifdef SPARKPQ_NATIVE_WALLET
 #include "support/cleanse.h"
 #include "wallet/wallet.h"
 #include "wallet/walletdb.h"
 #include "wallet/rpcwallet.h"
 #include <wallet.hpp>
-#include <optional>
 #include <type_traits>
 #endif
 
@@ -37,7 +38,7 @@ bool typed(const CTransaction& t){return t.nType==TRANSACTION_MINT_PQ_OFFLINE||t
 pq::Seed seed(const uint256& h){pq::Seed s{};std::copy(h.begin(),h.end(),s.begin());return s;}
 pq::Seed chain(){return seed(Params().GenesisBlock().GetHash());}
 const pq::OfflineSuite& suite(){static const pq::OfflineSuite s(pc::setup_seed(chain(),2));return s;}
-bool marker_any(const CScript& s){return s.size()==39&&s[0]==36&&s[1]=='P'&&s[2]=='Q'&&s[3]=='C'&&(s[4]==1||s[4]==2)&&s[37]==OP_DROP&&s[38]==OP_TRUE;}
+bool marker_any(const CScript& s){return s.size()==39&&s[0]==36&&s[1]=='P'&&s[2]=='Q'&&s[3]=='C'&&(s[4]==1||s[4]==2||s[4]==3)&&s[37]==OP_DROP&&s[38]==OP_TRUE;}
 bool marker(const CScript& s){return marker_any(s)&&s[4]==2;}
 pq::Seed marker_root(const CScript& s){need(marker(s),"carrier script");pq::Seed a{};std::copy_n(s.begin()+5,32,a.begin());return a;}
 CScript script(const pq::Seed& h){std::vector<unsigned char> p{'P','Q','C',2};p.insert(p.end(),h.begin(),h.end());return CScript()<<p<<OP_DROP<<OP_TRUE;}
@@ -71,6 +72,7 @@ std::vector<CTxIn> inputs(const UniValue& a){
  for(size_t i=0;i<a.size();++i){auto& o=a[i];auto txid=ParseHashV(find_value(o,"txid"),"txid");auto n=find_value(o,"vout").get_int64();need(n>=0&&n<=0xffffffffLL,"vout");v.emplace_back(COutPoint(txid,uint32_t(n)));}
  return v;
 }
+#include "pq_threshold.inc"
 std::string hexctx(const pc::Context& c){
  pq::Bytes b(c.chain.begin(),c.chain.end());for(unsigned i=0;i<8;++i)b.push_back(uint8_t(c.funding>>(8*i)));
  b.push_back(c.bootstrap);b.push_back(uint8_t(c.prevouts.size()));for(auto& a:c.prevouts)b.insert(b.end(),a.begin(),a.end());return HexStr(b);
@@ -127,11 +129,17 @@ UniValue pqverifyjointlab(const JSONRPCRequest& r) {
 #endif
 }
 bool enabled(){return Params().NetworkIDString()=="regtest";}
-bool IsOffline(const CTransaction& tx){return enabled()&&typed(tx);}
+bool IsOffline(const CTransaction& tx){return enabled()&&(typed(tx)||threshold_type(tx));}
 unsigned MaxBlockWeight(){return enabled()?4000000U:MAX_BLOCK_WEIGHT;}
 bool CheckShape(const CTransaction& tx,CValidationState& state){
- if(!enabled()){if(typed(tx))return state.DoS(100,false,REJECT_INVALID,"pq-regtest-only");return true;}
+ if(!enabled()){if(typed(tx)||threshold_type(tx))return state.DoS(100,false,REJECT_INVALID,"pq-regtest-only");return true;}
  size_t count=0;for(auto& o:tx.vout)count+=marker_any(o.scriptPubKey);
+ if(threshold_type(tx)){
+  if(tx.nVersion!=3||tx.IsCoinBase()||tx.HasNoRegularInputs()||tx.HasPrivateInputs()||tx.IsSparkTransaction()||tx.IsZerocoinTransaction()||tx.IsSigmaMint()||tx.IsLelantusMint()||
+     tx.vout.empty()||count!=1||!threshold_marker(tx.vout[0].scriptPubKey)||tx.vExtraPayload.empty()||tx.vExtraPayload.size()>T3_PAYLOAD||tx.vin.empty()||tx.vin.size()>2)
+   return state.DoS(100,false,REJECT_INVALID,"pq-threshold-shape");
+  return true;
+ }
  if(!typed(tx))return count==0||state.DoS(100,false,REJECT_INVALID,"pq-carrier-type");
  if(tx.nVersion!=3||tx.IsCoinBase()||tx.HasNoRegularInputs()||tx.HasPrivateInputs()||tx.IsSparkTransaction()||tx.IsZerocoinTransaction()||tx.IsSigmaMint()||tx.IsLelantusMint()||
     tx.vout.empty()||count!=1||!marker(tx.vout[0].scriptPubKey)||tx.vExtraPayload.empty()||tx.vExtraPayload.size()>pc::MAX_PAYLOAD_OFFLINE||tx.vin.empty()||tx.vin.size()>16)
@@ -139,7 +147,15 @@ bool CheckShape(const CTransaction& tx,CValidationState& state){
  return true;
 }
 bool CheckInputs(const CTransaction& tx,CValidationState& state,const CCoinsViewCache& view){
- if(!enabled())return !typed(tx)||state.DoS(100,false,REJECT_INVALID,"pq-regtest-only");
+ if(!enabled())return (!typed(tx)&&!threshold_type(tx))||state.DoS(100,false,REJECT_INVALID,"pq-regtest-only");
+ if(threshold_type(tx)){
+  try{
+   auto expected=t3outputs(tx,t3decode(tx),view);
+   need(tx.vout==expected,"threshold pool output/value/exit mismatch");
+   return true;
+  }catch(const ThresholdDuplicate&){return state.DoS(100,false,REJECT_INVALID,"pq-threshold-duplicate-tag");}
+  catch(const std::exception& e){return state.DoS(100,false,REJECT_INVALID,"pq-invalid-threshold-transition",false,e.what());}
+ }
  if(!typed(tx)){for(auto& in:tx.vin)if(marker_any(view.AccessCoin(in.prevout).out.scriptPubKey))return state.DoS(100,false,REJECT_INVALID,"pq-carrier-spend");return true;}
  try{auto t=pc::decode(tx.vExtraPayload);
   need((tx.nType==TRANSACTION_MINT_PQ_OFFLINE)==std::holds_alternative<pq::MintPQ>(t.op),"operation type");
@@ -151,7 +167,13 @@ bool CheckInputs(const CTransaction& tx,CValidationState& state,const CCoinsView
  }catch(const std::exception& e){return state.DoS(100,false,REJECT_INVALID,"pq-invalid-transition",false,e.what());}
 }
 void RegisterRPC(CRPCTable& table){
- static const CRPCCommand cmd[]={{"rawtransactions","pqverifyjointlab",&pqverifyjointlab,true,{"statement_hex","proof_hex"}},{"rawtransactions","pqcontext",&pqcontext,true,{"outpoints"}},{"rawtransactions","pqcreateraw",&pqcreateraw,true,{"outpoints","payload"}},{"rawtransactions","pqinspect",&pqinspect,true,{"payload"}}
+ static const CRPCCommand cmd[]={
+ {"rawtransactions","pqthresholdpool",&pqthresholdpool,true,{}},
+ {"rawtransactions","pqthresholdintent",&pqthresholdintent,true,{"exit_address","fee_atomic"}},
+ {"rawtransactions","pqthresholdmint",&pqthresholdmint,true,{"funding","coin_hex","fee_atomic"}},
+ {"rawtransactions","pqthresholdraw",&pqthresholdraw,true,{"exit_address","fee_atomic","proof_hex"}},
+ {"rawtransactions","pqthresholdspend",&pqthresholdspend,true,{"exit_address","fee_atomic","proof_hex"}},
+ {"rawtransactions","pqverifyjointlab",&pqverifyjointlab,true,{"statement_hex","proof_hex"}},{"rawtransactions","pqcontext",&pqcontext,true,{"outpoints"}},{"rawtransactions","pqcreateraw",&pqcreateraw,true,{"outpoints","payload"}},{"rawtransactions","pqinspect",&pqinspect,true,{"payload"}}
 #ifdef SPARKPQ_NATIVE_WALLET
  ,{"wallet","getpqaddress",&getpqaddress,true,{}}
  ,{"wallet","scanpqview",&scanpqview,true,{"address","view_root"}}
@@ -166,3 +188,4 @@ void RegisterRPC(CRPCTable& table){
  for(auto& c:cmd)table.appendCommand(c.name,&c);
 }
 }
+

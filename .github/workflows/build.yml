@@ -69,7 +69,7 @@ jobs:
           test -x "$testbin"
           "$testbin" --prove
       - name: Build full Firo daemon and CLI
-        run: cmake --build build/core --target firod firo-cli sparkpq_joint_asset_lab_tool --parallel 2
+        run: cmake --build build/core --target firod firo-cli sparkpq_joint_asset_lab_tool sparkpq_threshold_bench --parallel 2
       - name: Check daemon and CLI
         run: |
           build/core/bin/firod --version
@@ -96,3 +96,24 @@ jobs:
           cp integration/node/offline_regtest.py build/firo/qa/rpc-tests/pq_offline_regtest.py
           cd build/firo/qa/rpc-tests
           python3 pq_offline_regtest.py --srcdir="$srcdir"
+
+
+      - name: Funded two-of-three private spend on two regtest nodes
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FIROD="$PWD/build/core/bin/firod"
+          export FIROCLI="$PWD/build/core/bin/firo-cli"
+          export THRESHOLD_TOOL="$PWD/build/core/bin/sparkpq_threshold_bench"
+          export THRESHOLD_RESULTS="$PWD/build/threshold-results"
+          srcdir="$PWD/build/core/bin"
+          cp integration/node/threshold_regtest.py build/firo/qa/rpc-tests/pq_threshold_regtest.py
+          cd build/firo/qa/rpc-tests
+          python3 pq_threshold_regtest.py --srcdir="$srcdir"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: threshold-funded-regtest-benchmarks
+          path: |
+            build/threshold-results/funding.csv
+            build/threshold-results/spends.csv
