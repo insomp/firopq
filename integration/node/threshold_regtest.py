@@ -49,9 +49,12 @@ class ThresholdRegtest(BitcoinTestFramework):
         result.mkdir(parents=True, exist_ok=False)
         exe = Path(os.environ["THRESHOLD_TOOL"]).resolve()
 
-        def tool(*args):
+        def tool(*args, proof_version=None):
+            environment = os.environ.copy()
+            if proof_version is not None:
+                environment["SPARKPQ_PROOF_VERSION"] = str(proof_version)
             return subprocess.run([str(exe), *map(str, args)], text=True, check=True,
-                                  stdout=subprocess.PIPE, timeout=600).stdout
+                                  stdout=subprocess.PIPE, timeout=600, env=environment).stdout
 
         def fund(node, outpoint, coin, addr, chain):
             row = next(csv.DictReader(io.StringIO(tool("pay", chain, addr, coin))))
@@ -67,7 +70,7 @@ class ThresholdRegtest(BitcoinTestFramework):
             assert node.gettxout(txid, 0, False)
             return row
 
-        def attempt(slots, idx, case, private, files, duplicate=False):
+        def attempt(slots, idx, case, private, files, duplicate=False, proof_version=None):
             old = pool_rpc(first, "pool")
             assert_equal(old, pool_rpc(second, "pool"))
             dest = first.getnewaddress()
@@ -80,15 +83,27 @@ class ThresholdRegtest(BitcoinTestFramework):
             context.write_bytes(bytes.fromhex(ctx["context"]))
             frame = result / (case+"-spend.bin")
             for slot in slots:
-                tool("approve-context", private/f"device-{slot}", context, script, EXIT_FEE)
+                tool("approve-context", private/f"device-{slot}", context, script, EXIT_FEE,
+                     proof_version=proof_version)
             row = next(csv.DictReader(io.StringIO(tool("spendctx-reviewed", context, private, *slots,
-                                                       idx, frame, *files))))
+                                                       idx, frame, *files, proof_version=proof_version))))
             for slot in slots:
                 (private/f"device-{slot}"/"approved-context.bin").unlink()
             assert_equal(tool("inspect", frame).strip(), row["tag"])
             assert_equal(int(row["wire_bytes"]), frame.stat().st_size)
             # The independent node runs the actual admission checks, including the retry.
-            raw = pool_rpc(first, "raw", dest, str(EXIT_FEE), frame.read_bytes().hex())
+            serialized = frame.read_bytes()
+            if packed:
+                # The proof is the final length-prefixed field of a canonical T4 spend.
+                proof_size = int(row["proof_bytes"])
+                proof_offset = len(serialized) - proof_size
+                assert proof_offset >= 8 and proof_size >= 4
+                assert_equal(serialized[:4], b"T4SP")
+                assert_equal(int.from_bytes(serialized[proof_offset-4:proof_offset], "little"), proof_size)
+                magic = serialized[proof_offset:proof_offset+4].decode("ascii")
+                assert_equal(magic, f"JFS{proof_version}")
+                assert_equal(int(row["proof_version"]), proof_version)
+            raw = pool_rpc(first, "raw", dest, str(EXIT_FEE), serialized.hex())
             if packed:
                 # A T4 spend relabelled as a T3 transaction must fail independent admission.
                 relabelled = bytearray.fromhex(raw)
@@ -185,11 +200,20 @@ class ThresholdRegtest(BitcoinTestFramework):
                 raise AssertionError("ordinary transaction spent the threshold pool")
             assert_raises_jsonrpc(-8,"wrong carrier version",first.pqcontext,json.dumps([carrier]))
             assert_equal(first.getpqpool()["coins"],0)
-            ab = attempt((0,1),0,"AB",private,files)
-            ac = attempt((0,2),0,"AC-retry",private,files,True)
+            version = 2 if packed else None
+            ab = attempt((0,1),0,"AB",private,files,proof_version=version)
+            ac = attempt((0,2),0,"AC-retry",private,files,True,version)
             assert_equal(ac["tag"],ab["tag"])
             assert ac["previous_root"]!=ab["previous_root"]
-            bc = attempt((1,2),1,"BC",private,files)
+            spends = [ab, ac]
+            if packed:
+                # A fresh JFS1 spend sees the existing JFS2 nullifier on both nodes.
+                older = attempt((0,2),0,"AC-retry-JFS1",private,files,True,1)
+                assert_equal(older["tag"], ab["tag"])
+                assert_equal(older["previous_root"], ac["previous_root"])
+                spends.append(older)
+            bc = attempt((1,2),1,"BC",private,files,proof_version=version)
+            spends.append(bc)
             assert bc["tag"]!=ab["tag"]
             assert_equal(bc["previous_root"],ac["previous_root"])
             final = pool_rpc(first, "pool")
@@ -199,9 +223,9 @@ class ThresholdRegtest(BitcoinTestFramework):
                 assert_equal(first.pqthresholdpool()["coins"], [])
             assert_equal(final["pool_atomic"],0)
             assert_equal(len(final["tags"]),2)
-            for name,rows in [("funding.csv",payments),("spends.csv",[ab,ac,bc])]:
+            for name,rows in [("funding.csv",payments),("spends.csv",spends)]:
                 with (result/name).open("w",newline="") as out:
-                    writer=csv.DictWriter(out,fieldnames=rows[0].keys())
+                    writer=csv.DictWriter(out,fieldnames=rows[0].keys(),lineterminator="\n")
                     writer.writeheader()
                     writer.writerows(rows)
             print("PASS two funded offline receipts, AB/BC redemptions, fresh AC duplicate tag rejected by independent node")

@@ -93,7 +93,7 @@ Funding, transparent exits, amounts, timing, and the list of eligible public rec
 
 ## Packed Module-LWR two-signer experiment
 
-The packed suite uses its own regtest pool and RPCs. A deposit creates one fixed-denomination funded candidate. The v4 carrier starts at the first output of the height-3 coinbase and carries its own state root. It uses transaction types 18 and 19, a 64-byte spent tag and the T4 proof decoder. The existing height-2 pool continues to validate legacy deposits and spends. Each pool accepts up to ten actual funded records.
+Use the research/packed-joint-threshold branch for the packed suite. It has its own regtest pool and RPCs. A deposit creates one fixed-denomination funded candidate. The v4 carrier starts at the first output of the height-3 coinbase and carries its own state root. It uses transaction types 18 and 19, a 64-byte spent tag and the T4 proof decoder. The existing height-2 pool continues to validate legacy deposits and spends. Each pool accepts up to ten actual funded records.
 
 Run the same two-node test on a fresh regtest chain after the research daemon build.
 
@@ -120,5 +120,7 @@ For the manual commands above, set `tool=build/core/bin/sparkpq_packed_threshold
 | Retrieve the current signing context | `pqpackedintent` |
 | Create a signed-spend transaction for independent submission | `pqpackedraw` |
 | Build and broadcast a spend | `pqpackedspend` |
+
+The packed run uses the optimized JFS2 proof for AB, the first conflicting AC attempt and BC. Before BC spends, AC signs a second fresh conflict using JFS1 at the same confirmed state root. Each conflict passes the proof verifier before the node rejects its spent tag. The `proof_version` column records the proof version and the test checks it against the JFS magic in the serialized spend package. Both formats spend the same v4 deposits and consume the same 64-byte tag.
 
 The two-node test measures a pool containing exactly two funded notes. The separate library scale benchmark reports how its ring is populated at the larger dimensions.
