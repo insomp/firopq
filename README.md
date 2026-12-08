@@ -1,15 +1,15 @@
-# FiroPQ — Firo Core + Spark PQ research integration
+# FiroPQ — Firo Core and Spark PQ research integration
 
-**Research only — no post-quantum private spending, no production activation, and no real funds.** This repository is a pinned integration superproject, not a new consensus fork or a release of Firo Core.
+The experimental regtest daemon supports two offline payments to a shared two-of-three address, private selection of a funded note, and a public per-note tag that blocks a second redemption. Each deposit is 1 regtest FIRO. The spending pair approves a transparent payout and fee. The research branch also contains the earlier single-signer carrier and standalone joint-asset proof.
 
-- Complete upstream Firo Core: `firo/`, pinned to [05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c).
-- Spark PQ library: `libsparkpq/`, pinned to [df4f670](https://github.com/insomp/libsparkpq/commit/df4f670738000db55d24d949bcb6371dedebcb04).
-- Firo CMake integration is opt-in and builds a separate research executable, not a consensus verifier. The existing Firo daemon, wallet, chain parameters and legacy Spark formats are unchanged.
+[Funded test and manual RPC commands](docs/PRIVATE_THRESHOLD_REGTEST.md) · [Benchmarks and research paper](https://github.com/insomp/libsparkpq/tree/research/joint-assets-threshold/docs/threshold-funded)
+
+The upstream core is pinned to [firoorg/firo 05f23848](https://github.com/firoorg/firo/commit/05f23848a3a40e508186788cd8bb6fe72ccf329c). The funded build uses [insomp/libsparkpq 2a67f733](https://github.com/insomp/libsparkpq/commit/2a67f7339cd8a71d753c1288125609c52992872c). The new transaction types activate only in the opt-in research build on regtest.
 
 ## Checkout and build (Linux)
 
 ```bash
-git clone -b research/bloom-regtest --recurse-submodules https://github.com/insomp/firopq.git
+git clone -b research/joint-assets-threshold --recurse-submodules https://github.com/insomp/firopq.git
 cd firopq
 git init --object-format=sha256 bloom-lrs
 git -C bloom-lrs remote add origin https://github.com/reubenyap/bloom-lrs.git
