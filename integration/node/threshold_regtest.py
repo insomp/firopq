@@ -57,8 +57,7 @@ class ThresholdRegtest(BitcoinTestFramework):
             old = first.pqthresholdpool()
             assert_equal(old, second.pqthresholdpool())
             dest = first.getnewaddress()
-            skeleton = first.createrawtransaction([], {dest: Decimal("1")})
-            script = first.decoderawtransaction(skeleton)["vout"][0]["scriptPubKey"]["hex"]
+            script = second.validateaddress(dest)["scriptPubKey"]
             ctx = first.pqthresholdintent(dest, str(EXIT_FEE))
             assert_equal(ctx["previous_root"], old["root"])
             assert_equal(ctx["destination"], script)
