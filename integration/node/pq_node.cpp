@@ -116,9 +116,12 @@ UniValue pqverifyjointlab(const JSONRPCRequest& r) {
   throw std::runtime_error("pqverifyjointlab \"statement_hex\" \"proof_hex\" (regtest only, standalone proof)");
  if (!enabled()) throw JSONRPCError(RPC_INVALID_REQUEST,"PQ research is regtest only");
  namespace joint = sparkpq::joint_lab;
- if (!r.params[0].isStr() || !r.params[1].isStr() ||
-     r.params[0].get_str().size()!=2*joint::statement_bytes ||
-     r.params[1].get_str().size()>2*joint::proof_limit)
+ if (!r.params[0].isStr() || !r.params[1].isStr())
+  throw JSONRPCError(RPC_INVALID_PARAMETER,"joint laboratory field length");
+ const auto public_hex_length = r.params[0].get_str().size();
+ if ((public_hex_length != 2 * joint::statement_bytes &&
+      public_hex_length != 2 * joint::three_asset_statement_bytes) ||
+     r.params[1].get_str().size() > 2 * joint::proof_limit)
   throw JSONRPCError(RPC_INVALID_PARAMETER,"joint laboratory field length");
  const auto statement=ParseHexV(r.params[0],"statement_hex");
  const auto proof=ParseHexV(r.params[1],"proof_hex");

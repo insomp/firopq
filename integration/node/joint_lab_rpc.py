@@ -3,7 +3,6 @@
 import argparse
 import csv
 import json
-import os
 from pathlib import Path
 import socket
 import subprocess
@@ -15,6 +14,52 @@ def port():
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
+def changed_byte(data, offset, value):
+    altered = bytearray(data)
+    altered[offset] = value
+    return altered
+
+
+def verification_cases(statement, proof, version, subset):
+    yield "valid", statement, proof, True
+    yield "different_version", changed_byte(statement, 3, 1 if version != 1 else 2), proof, False
+    yield "different_context", changed_byte(statement, 4, statement[4] ^ 1), proof, False
+    yield "different_fee", changed_byte(statement, 36, statement[36] ^ 1), proof, False
+    if version < 3:
+        yield "different_commitment", changed_byte(statement, 44, statement[44] ^ 1), proof, False
+    else:
+        # Each 128-byte commitment consists of 64 little-endian field elements.
+        # Choose a different canonical coefficient so decoding succeeds.
+        start, width, inputs, outputs = 44, 128, 3, 4
+        for index in range(inputs + outputs):
+            offset = start + index * width
+            changed = bytearray(statement)
+            coefficient = int.from_bytes(statement[offset:offset+2], "little")
+            changed[offset:offset+2] = (1 if coefficient == 0 else coefficient - 1).to_bytes(2, "little")
+            side = "input" if index < inputs else "output"
+            n = index if index < inputs else index - inputs
+            yield f"changed_{side}_{n}", changed, proof, False
+        # Asset labels are known from this test fixture. They are private in the proof.
+        output_assets = (
+            ("FIRO", "USDC", "USDC", "USDT"),
+            ("USDT", "FIRO", "USDC", "USDT"),
+            ("USDC", "FIRO", "USDT", "FIRO"),
+        )[subset]
+        for target, source in [("USDC", "USDT"), ("USDT", "USDC"),
+                               ("FIRO", "USDC"), ("FIRO", "USDT")]:
+            target_start = start + (inputs + output_assets.index(target)) * width
+            source_start = start + (inputs + output_assets.index(source)) * width
+            substituted = bytearray(statement)
+            substituted[target_start:target_start+width] = statement[source_start:source_start+width]
+            assert substituted != statement
+            yield f"{target}_output_replaced_by_{source}", substituted, proof, False
+        roster = start + (inputs + outputs) * width
+        wrong_roster = bytearray(statement)
+        wrong_roster[roster:roster+256] = statement[roster+256:roster+512]
+        yield "duplicate_policy_key", wrong_roster, proof, False
+    yield "truncated", statement, proof[:-1], False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin", type=Path, required=True)
@@ -23,10 +68,15 @@ def main():
     binary = args.bin.resolve()
     results = args.results.resolve()
     results.mkdir()
-    with (results / "benchmark.csv").open("w") as f:
-        subprocess.run([binary / "sparkpq_joint_asset_lab_tool", results / "fixtures"], stdout=f, check=True)
-    with (results / "legacy-benchmark.csv").open("w") as f:
-        subprocess.run([binary / "sparkpq_joint_asset_lab_tool", results / "legacy-fixtures", "v1"], stdout=f, check=True)
+    profiles = [
+        (1, "legacy-fixtures", "legacy-benchmark.csv"),
+        (2, "fixtures", "benchmark.csv"),
+        (3, "three-asset-fixtures", "three-asset-benchmark.csv"),
+    ]
+    for version, directory, report in profiles:
+        with (results / report).open("w") as f:
+            subprocess.run([binary / "sparkpq_joint_asset_lab_tool", results / directory, f"v{version}"],
+                           stdout=f, check=True)
     with tempfile.TemporaryDirectory(prefix="sparkpq-joint-regtest-") as temp:
         rpcport, p2p = port(), port()
         common = ["-regtest", "-datadir=" + temp, "-rpcport=" + str(rpcport)]
@@ -49,38 +99,33 @@ def main():
                         time.sleep(0.5)
                 else:
                     raise RuntimeError("regtest RPC startup timeout")
+                passed, rejected = 0, 0
+                tip = rpc("getbestblockhash")
+                initial_mempool = json.loads(rpc("getrawmempool"))
+                assert initial_mempool == []
                 with (results / "rpc.csv").open("w", newline="") as f:
                     writer = csv.writer(f)
-                    writer.writerow(("subset","case","valid","elapsed_ms","version"))
-                    for version, directory in [(1, "legacy-fixtures"), (2, "fixtures")]:
-                        for i in range(3):
+                    writer.writerow(("subset", "case", "valid", "elapsed_ms", "version", "signers"))
+                    for version, directory, _ in profiles:
+                        for i, pair in enumerate(("BC", "AC", "AB")):
                             statement = (results / directory / f"statement-{i}.bin").read_bytes()
                             proof = (results / directory / f"proof-{i}.bin").read_bytes()
-                            if statement[:4] != b"JAL" + bytes([version]):
-                                raise RuntimeError("unexpected statement version")
-                            different_version = bytearray(statement)
-                            different_version[3] = 3 - version
-                            different_context = bytearray(statement)
-                            different_context[4] ^= 1
-                            different_fee = bytearray(statement)
-                            different_fee[36] ^= 1
-                            different_commitment = bytearray(statement)
-                            different_commitment[44] ^= 1
-                            for name, pub, sig, expected in [
-                                ("valid", statement, proof, True),
-                                ("different_version", different_version, proof, False),
-                                ("different_context", different_context, proof, False),
-                                ("different_fee", different_fee, proof, False),
-                                ("different_commitment", different_commitment, proof, False),
-                                ("truncated", statement, proof[:-1], False),
-                            ]:
+                            expected_size = 1708 if version == 3 else 1324
+                            assert len(statement) == expected_size and statement[:4] == b"JAL" + bytes([version])
+                            for name, pub, sig, expected in verification_cases(statement, proof, version, i):
                                 start = time.monotonic()
-                                response = json.loads(rpc("pqverifyjointlab",pub.hex(),sig.hex()))
+                                response = json.loads(rpc("pqverifyjointlab", pub.hex(), sig.hex()))
                                 elapsed = (time.monotonic()-start)*1000
-                                assert response["scope"]=="standalone-research" and response["valid"] is expected, response
-                                assert response["statement_bytes"]==len(pub) and response["proof_bytes"]==len(sig)
-                                writer.writerow((i,name,response["valid"],round(elapsed,3),version))
-                print("PASS six public native proof fixtures and thirty changed-data rejections via Firo RPC")
+                                assert response["scope"] == "standalone-research" and response["valid"] is expected, response
+                                assert response["statement_bytes"] == len(pub) and response["proof_bytes"] == len(sig)
+                                writer.writerow((i, name, response["valid"], round(elapsed, 3), version, pair))
+                                if expected:
+                                    passed += 1
+                                else:
+                                    rejected += 1
+                assert rpc("getbestblockhash") == tip
+                assert json.loads(rpc("getrawmempool")) == initial_mempool
+                print(f"PASS {passed} joint proofs and {rejected} changed-data rejections via Firo RPC")
             finally:
                 if process.poll() is None:
                     try:

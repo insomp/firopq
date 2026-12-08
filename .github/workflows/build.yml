@@ -79,12 +79,21 @@ jobs:
           python-version: '3.11'
       - name: Joint proof public verification RPC
         run: python3 integration/node/joint_lab_rpc.py --bin build/core/bin --results build/joint-lab-results
+      - name: Transfer FIRO, test USDC and test USDT on two regtest nodes
+        run: |
+          export FIROD="$PWD/build/core/bin/firod"
+          export FIROCLI="$PWD/build/core/bin/firo-cli"
+          export JOINT_ASSET_TOOL="$PWD/build/core/bin/sparkpq_joint_asset_lab_tool"
+          export THREE_ASSET_RESULTS="$RUNNER_TEMP/three-asset-results"
+          export PYTHONPATH="$PWD/build/firo/qa/rpc-tests"
+          python3 integration/node/three_asset_funded_regtest.py --srcdir="$PWD/build/core/bin"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: joint-lab-rpc-results
           path: |
             build/joint-lab-results/benchmark.csv
+            build/joint-lab-results/three-asset-benchmark.csv
             build/joint-lab-results/rpc.csv
       - name: Native offline recipient two-node regtest
         shell: bash

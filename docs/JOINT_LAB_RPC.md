@@ -1,5 +1,7 @@
 # Manual regtest for the joint asset and threshold-policy proof
 
+[Two-node funded transfer of FIRO, test USDC and test USDT](three-asset-regtest/README.md)
+
 This branch is an isolated research extension of the existing offline-address FiroPQ carrier. The new RPC checks a standalone public proof. It returns a JSON object with validity and lengths. The RPC is implemented in the daemon and requires regtest. It does not create a wallet address, transfer assets, authorize a funded note, or create a transaction. Existing `mintpq` and `spendpq` continue to use the earlier native single-input FIRO-only carrier. The new proof format cannot be passed to them.
 
 ## Build from pinned source
@@ -7,7 +9,7 @@ This branch is an isolated research extension of the existing offline-address Fi
 On Linux, use a fresh checkout and working directory. Never connect this experimental regtest to public networks.
 
 ```bash
-git clone --branch research/joint-assets-threshold --recurse-submodules https://github.com/insomp/firopq.git
+git clone --branch research/packed-joint-threshold --recurse-submodules https://github.com/insomp/firopq.git
 cd firopq
 git init --object-format=sha256 bloom-lrs
 git -C bloom-lrs remote add origin https://github.com/reubenyap/bloom-lrs.git
@@ -54,7 +56,31 @@ build/core/bin/firo-cli -regtest -datadir="$DATA" -rpcport=28882 stop
 python3 integration/node/joint_lab_rpc.py --bin build/core/bin --results joint-rpc-results
 ```
 
-The automatic script generates throwaway public fixtures, starts a fresh local node, verifies six valid proofs across v1 and v2, checks thirty modified frames and stops the node. It also invokes the native proof generator's internal regression tests. It needs no funded wallet or blocks. The original v1 local run is recorded in JOINT_LAB_RESULTS.md. The refreshed script covers both versions. The two asset classes and three signer public keys are fixed-format statement fields. The witness is generated centrally; this is a proof of knowledge of two independent key preimages. A multisig signing session with separate devices is still a research task.
+The automatic script creates fresh public fixtures and verifies v1, v2 and v3 with each of the three possible signer pairs. It checks the node's best block and mempool before and after the public verification calls. The fixture generator holds both selected keys in one process. The node checks knowledge of the pair's key preimages and the private value constraints for every note.
+
+## Verify three asset classes
+
+Use the v3 fixture to exercise native FIRO (class 0), test USDC (class 1) and test USDT (class 2). Each fixture contains three inputs and four outputs. All three asset classes participate, and the fee is denominated in FIRO. The fixed classes are part of this research relation. The node receives a 1,708-byte public statement containing the context, fee, seven ordered commitments and three public keys. Amounts, per-note asset choices and the selected signer pair belong to the witness.
+
+Fixture 0 opens inputs of 1 FIRO, 100 test USDC and 80 test USDT. Its four outputs contain 0.99 FIRO, 60 test USDC, 40 test USDC and 80 test USDT. The remaining 0.01 FIRO pays the fee.
+
+Generate the three fixtures in a fresh directory, then submit one proof to a new local daemon.
+
+```bash
+build/core/bin/sparkpq_joint_asset_lab_tool three-asset-public v3
+DATA=$(mktemp -d)
+build/core/bin/firod -regtest -datadir="$DATA" -rpcport=28884 -port=28885 -listen=0 -connect=0 -dnsseed=0 -disablewallet=1 -daemon
+build/core/bin/firo-cli -regtest -datadir="$DATA" -rpcport=28884 -rpcwait getblockchaininfo
+python3 -c 'from pathlib import Path; p=Path("three-asset-public"); print((p/"statement-0.bin").read_bytes().hex()); print((p/"proof-0.bin").read_bytes().hex())' |
+  build/core/bin/firo-cli -regtest -datadir="$DATA" -rpcport=28884 -stdin pqverifyjointlab
+build/core/bin/firo-cli -regtest -datadir="$DATA" -rpcport=28884 stop
+```
+
+The fixture index selects the omitted key. Index 0 uses BC, index 1 uses AC, and index 2 uses AB. Each verification returns `valid`, `scope`, `statement_bytes` and `proof_bytes`. The test writes v3 proving and verification timings to `three-asset-benchmark.csv`. The `version=3` rows of `rpc.csv` record each fresh-node check.
+
+For each pair the RPC test changes the fee, context and individual note commitments. It also replaces a test-USDC output commitment with a test-USDT commitment, performs the reverse substitution, and replaces a native FIRO output commitment with each test token in turn. The proof generator separately checks the witness constraints after recomputing dishonest commitments, including paying the FIRO fee in either test token. This RPC has no side effects on balances or issuance. Its asset names identify the fixed test classes.
+
+On a fresh local Firo daemon all three v3 proofs verified and all 48 v3 mutations failed. The original two-asset layouts verified six proofs and rejected thirty mutations. The node tip and mempool stayed unchanged throughout. [Three-asset proof sizes and timings](three-asset-regtest/benchmark.csv) · [All RPC results](three-asset-regtest/rpc.csv)
 
 ## Existing offline payment RPCs
 
@@ -80,4 +106,4 @@ A tool built with the updated submodule generates a compact v2 statement by defa
 build/core/bin/sparkpq_joint_asset_lab_tool legacy-public v1
 ```
 
-Use the same `pqverifyjointlab` command above with the files from `legacy-public`. The node accepts the native wire format for both layouts. Hinted profiles are measured in the library tool. For the wire-format comparison, see the [benchmark and research paper](https://github.com/insomp/libsparkpq/tree/research/joint-assets-threshold/docs/joint-asset-lab/compact).
+Use the same `pqverifyjointlab` command above with the files from `legacy-public`. The node accepts the original two-asset layouts and the three-asset v3 layout. Hinted profiles are measured in the library tool. For the wire-format comparison, see the [benchmark and research paper](https://github.com/insomp/libsparkpq/tree/research/joint-assets-threshold/docs/joint-asset-lab/compact).
