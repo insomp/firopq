@@ -9,7 +9,9 @@ Use the provider console of the Ubuntu 22.04 or 24.04 x86-64 KVM server. Each ex
 
 The host validates the repository name, immutable ID and private visibility before registration. If fork-PR workflows are enabled, it requires read-only job tokens and withheld secrets/variables. It also compares the current repository writers to the configured trusted logins. Read-only users can retain access. Trusted writers, installed GitHub Apps that can change workflows, the GitHub Actions service, and actions used on the approved branch are part of the trust boundary. Review their access and code accordingly.
 
-The controller approves a GitHub-reported push or manual dispatch on `main` or `research/packed-joint-threshold`. Both the original and rerun actors must be trusted. Each self-hosted job requests its repository label and a second label `research-run-<run_id>-<run_attempt>`. The guest receives an independent admission record from the host. Its root-installed job-start hook compares that record against GitHub's job variables and event payload, including the workflow path, commit, branch, actor, repository ID, run and attempt. A mismatch triggers immediate poweroff of that one disposable guest while the synchronous hook is still running. A fork that requests a self-hosted label may consume a slot; it cannot authorize its workflow steps. GitHub's runner can fetch action metadata before invoking this hook. Matrix jobs within the approved run share the same run label. The security boundary includes GitHub's fork policy and trusted writers. A job-start shell hook on its own does not turn arbitrary repository writers into trusted users. [GitHub job hooks](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/run-scripts) · [GitHub job variables](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)
+The controller admits pushes and manual dispatches from the two private repositories on branches and tags. It also admits pull requests whose head and base belong to the same private repository. The original and rerunning actors must be trusted writers. The job requests `self-hosted`, `linux`, `x64`, `firopq-kvm-primary`, its repository label and `research-run-<run_id>-<run_attempt>`. If the host is offline, the job waits for a matching guest.
+
+The guest checks its host-issued admission record against the workflow path, ref, commit, actor, repository ID, run and attempt supplied by GitHub. For pull requests it checks both repositories, the base and head branch, the contributor’s exact head commit and the numbered merge ref used by checkout. An assignment mismatch triggers poweroff before the workflow steps. GitHub's runner can fetch action metadata before invoking that hook. [GitHub job hooks](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/run-scripts) · [GitHub pull request events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)
 
 A job gets one JIT identity, a new native KVM guest, a fixed-size preallocated disk and a dedicated NAT bridge. The non-root `actions` user can use sudo and Docker **inside its own guest** to support the existing build and container jobs. The guest sees a raw job disk, a read-only bootstrap CD, its virtual NIC and a local console. The node's volume, host files, host Docker daemon and registration credentials stay on the host. Each job exits through guest poweroff. The controller destroys the transient domain and network and removes the disk and bootstrap ISO. A time limit and a per-slot UUID journal handle hung jobs and interrupted provisioning. Ordinary deletion releases the storage blocks; use encryption at rest if required. [GitHub ephemeral runners](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#ephemeral-runners-for-autoscaling) · [Repository JIT API](https://docs.github.com/en/rest/actions/self-hosted-runners#create-configuration-for-a-just-in-time-runner-for-a-repository)
 
@@ -73,15 +75,7 @@ for slot in libsparkpq firopq; do
 done
 ```
 
-Both disabled fork workflows and hosted read-only fork workflows are supported. If fork workflows run, `send_write_tokens_to_workflows` and `send_secrets_and_variables` must both be `false`. Leave an existing safe policy in place. An owner who wants hosted fork PR checks with manual approval can explicitly enable that policy for one repository:
-
-```sh
-gh api -X PUT repos/insomp/firopq/actions/permissions/fork-pr-workflows-private-repos \
-    -F run_workflows_from_fork_pull_requests=true -F send_write_tokens_to_workflows=false \
-    -F send_secrets_and_variables=false -F require_approval_for_fork_pr_workflows=true
-```
-
-Apply changes per repository only when needed. Pull requests retain their ordinary GitHub-hosted routes; the controller never provisions a guest *for* a pull request. [GitHub fork workflow settings](https://docs.github.com/en/rest/actions/permissions#get-private-repo-fork-pr-workflow-settings-for-a-repository)
+The committed workflows skip fork pull requests. The host also rejects foreign head repositories and checks GitHub’s fork permissions before registering a guest. To test reviewed changes, a trusted writer can put them on a branch in the private repository. Firo’s private dependency check has its own source-access requirements. [GitHub fork workflow settings](https://docs.github.com/en/rest/actions/permissions#get-private-repo-fork-pr-workflow-settings-for-a-repository)
 
 ## Credentials and startup
 
@@ -102,7 +96,7 @@ sudo -v
 gh auth token --hostname github.com | sudo -n python3 /opt/research-runners/runner.py once firopq --token-stdin
 ```
 
-Set the `RESEARCH_RUNNER_ENABLED` repository variable to the literal `true` for the repository being tested, then dispatch its research workflow on the approved branch. Select a workflow present on that exact ref; branch contents and tests can differ. For example, run `gh variable set RESEARCH_RUNNER_ENABLED --body true -R insomp/firopq` and `gh workflow run build.yml -R insomp/firopq --ref research/packed-joint-threshold`. For the library, use `-R insomp/libsparkpq` and `funded-threshold.yml` on the research branch, or a dispatchable workflow present on `main` with `--ref main`. Confirm the named private job ran on the expected label, a guest existed during the job, and the node's tip and wallet checks remain healthy. A timer may wait up to roughly 75 seconds between queue checks, plus guest package installation. Linux jobs are the scope of these runners. The public fallback stays available during the cutover.
+Dispatch a workflow present on the selected ref. For example, use `gh workflow run build.yml -R insomp/firopq --ref research/packed-joint-threshold` or `gh workflow run ci.yml -R insomp/libsparkpq --ref main`. Run setup on the designated host to verify local runner receipts against actual GitHub jobs. A timer can wait roughly 75 seconds between queue checks, plus guest boot and package installation.
 
 ```sh
 sudo systemctl list-timers 'research-runner@*'
@@ -125,4 +119,4 @@ sudo python3 /opt/research-runners/runner.py cleanup firopq
 sudo python3 /opt/research-runners/runner.py cleanup libsparkpq
 ```
 
-Emergency shutdown of an active slot uses `sudo systemctl stop research-runner@firopq.service` or the corresponding library unit. This cancels that guest's work. Set each repository's `RESEARCH_RUNNER_ENABLED` variable to `false` for subsequent hosted Linux jobs. After both guests are gone, the administrator can remove the dedicated firewall table with `sudo nft delete table inet research_runner_guard` and revoke the controller tokens. Do not use a global firewall flush.
+Emergency shutdown of an active slot uses `sudo systemctl stop research-runner@firopq.service` or the corresponding library unit. This cancels that guest's work. Subsequent jobs remain queued until the controllers resume or GitHub expires the jobs. After both guests are gone, the administrator can remove the dedicated firewall table with `sudo nft delete table inet research_runner_guard` and revoke the controller tokens. Do not use a global firewall flush.

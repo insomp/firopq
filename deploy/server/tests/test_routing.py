@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Test the parsed Actions routing expressions with Python 3 and PyYAML."""
+"""Check mandatory runner labels, Linux build coverage and private source admission."""
 import argparse
 import ast
 import functools
 import itertools
-import json
 from pathlib import Path
 import re
 
@@ -40,32 +39,34 @@ def evaluate(node, scope):
             if isinstance(node.op, ast.Or) and value:
                 return value
         return value
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-        funcs = {"fromJSON": json.loads, "toJSON": json.dumps, "format": str.format}
-        return funcs[node.func.id](*(evaluate(arg, scope) for arg in node.args))
     raise ValueError("Unexpected Actions expression " + ast.dump(node))
 
 
 def test(repo, path):
-    research = "refs/heads/research/packed-joint-threshold"
-    trusted_refs = ("refs/heads/main", research)
     canonical = "insomp/" + repo
-    locations = [(canonical, True), (canonical, False), ("someone/" + repo, True), ("someone/" + repo, False)]
-    events = ["push", "workflow_dispatch", "pull_request", "pull_request_target", "workflow_run", "merge_group"]
-    refs = [*trusted_refs, "refs/heads/topic", "refs/heads/main-copy", "refs/pull/1/merge", research + "-extra", "refs/tags/main", "refs/tags/research"]
-    cases = list(itertools.product(locations, events, refs, (False, True), ("", "true", "false"), (1, 2), (False, True)))
+    locations = [(canonical, True), (canonical, False), ("someone/" + repo, True)]
+    events = ["push", "workflow_dispatch", "pull_request", "pull_request_target", "workflow_run"]
+    refs = ["refs/heads/main", "refs/heads/research/packed-joint-threshold", "refs/heads/topic",
+            "refs/tags/release", "refs/pull/1/merge"]
+    cases = list(itertools.product(locations, events, refs, (False, True)))
     pins = None
     total = 0
-    for workflow_path in sorted((path / ".github/workflows").glob("*.yml")):
+    workflows = path / ".github/workflows"
+    files = sorted([*workflows.glob("*.yml"), *workflows.glob("*.yaml")])
+    assert files, workflows
+    for workflow_path in files:
         workflow = yaml.load(workflow_path.read_text(), Loader=yaml.BaseLoader)
         assert "on" in workflow and "jobs" in workflow
         for job_name, job in workflow["jobs"].items():
-            condition = parse(job["runs-on"])
-            matrix = job.get("strategy", {}).get("matrix", {}).get("os")
-            if matrix:
-                matrix = parse(matrix)
-                opt = workflow["on"]["workflow_dispatch"]["inputs"]["linux_only"]
-                assert opt["type"] == "boolean" and opt["default"] == "false"
+            # The varying label binds the guest to a specific run and rerun attempt.
+            labels = ["self-hosted", "linux", "x64", "firopq-kvm-primary",
+                      repo + "-research-linux", "research-run-${{ github.run_id }}-${{ github.run_attempt }}"]
+            assert sorted(job["runs-on"]) == sorted(labels), (workflow_path, job_name)
+            assert "matrix" not in job.get("strategy", {}), (workflow_path, job_name)
+            if workflow_path.name == "ci.yml" and job_name == "build":
+                assert job["name"] == "build (Linux)"
+            guard = parse(job["if"])
+            total += 1
             if job_name == "source-access":
                 pins = job["steps"][-1]["run"]
                 check = parse(job["steps"][0]["env"]["ALLOWED"])
@@ -85,39 +86,24 @@ def test(repo, path):
                     assert any(x.get("with", {}).get("repository") == "firoorg/firo"
                                and x["with"]["ref"] == "${{ needs.source-access.outputs.firo }}"
                                and "token" not in x["with"] for x in job["steps"])
-            for (name, private), event, ref, deleted, enabled, attempt, linux_only in cases:
-                ctx = {"github": {"repository": name, "repository_owner": name.split("/")[0], "event_name": event,
-                                  "ref": ref, "run_id": 81763, "run_attempt": attempt,
-                                  "event": {"deleted": deleted, "repository": {"private": private}}},
-                       "vars": {"RESEARCH_RUNNER_ENABLED": enabled}, "inputs": {"linux_only": linux_only}, "true": True, "false": False}
-                use_guest = (name == canonical and private and ref in trusted_refs and enabled == "true"
-                             and (event == "workflow_dispatch" or event == "push" and not deleted))
-                original = "ubuntu-latest" if workflow_path.name == "ci.yml" or job_name == "source-access" else "ubuntu-24.04"
-                systems = evaluate(matrix, ctx) if matrix else [original]
-                if matrix:
-                    selected = (["ubuntu-latest"] if event == "workflow_dispatch" and linux_only else
-                                ["ubuntu-latest", "macos-latest", "windows-latest"])
-                    assert systems == selected, (event, linux_only, systems)
-                for system in systems:
-                    ctx["matrix"] = {"os": system}
-                    actual = evaluate(condition, ctx)
-                    expected = (["self-hosted", "linux", "x64", repo + "-research-linux", "firopq-kvm-primary", f"research-run-81763-{attempt}"]
-                                if use_guest and system.startswith("ubuntu") else system)
-                    if isinstance(expected, list):
-                        assert isinstance(actual, list) and sorted(actual) == sorted(expected), (workflow_path.name, job_name, actual, expected)
-                    else:
-                        assert actual == expected, (workflow_path.name, job_name, ctx, actual, expected)
+            for (name, private), event, ref, deleted in cases:
+                owner = name.split("/")[0]
+                for head, author, actor in ((name, owner, owner), (name, "dependabot[bot]", owner),
+                                            ("fork/" + repo, owner, owner), (name, owner, "other")):
+                    ctx = {"github": {"repository": name, "repository_owner": owner, "actor": actor,
+                                      "event_name": event, "ref": ref, "event": {"deleted": deleted,
+                                      "repository": {"private": private}, "pull_request": {
+                                          "head": {"repo": {"full_name": head}}, "user": {"login": author}}}},
+                           "true": True, "false": False}
+                    admitted = name == canonical and private and (
+                        event == "workflow_dispatch" or event == "push" and not deleted
+                        or event == "pull_request" and head == name)
+                    assert evaluate(guard, ctx) == admitted, (workflow_path, job_name, ctx)
                     total += 1
-                if job_name == "source-access":
-                    owner = name.split("/")[0]
-                    for head, author, actor in ((name, owner, owner), (name, "dependabot[bot]", owner),
-                                                ("fork/firopq", owner, owner), (name, owner, "other")):
-                        ctx["github"]["actor"] = actor
-                        ctx["github"]["event"]["pull_request"] = {"head": {"repo": {"full_name": head}}, "user":{"login":author}}
-                        expected = (name == canonical and private and (
-                            event == "workflow_dispatch" or (event == "push" and not deleted)
-                            or (event == "pull_request" and head == name and owner == actor == author)))
-                        assert evaluate(check, ctx) == expected, (ctx, expected)
+                    if job_name == "source-access":
+                        # The cross-repository token requires a stricter pull request policy.
+                        allowed = admitted and (event != "pull_request" or owner == actor == author)
+                        assert evaluate(check, ctx) == allowed, (ctx, allowed)
                         total += 1
     if repo == "firopq":
         # Exercise the exact workflow shell against real gitlinks and reject a

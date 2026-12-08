@@ -13,8 +13,8 @@ RESEARCH = "research/packed-joint-threshold"
 ELIGIBLE = {
     ("firopq", "main"): {"standalone", "firo"},
     ("firopq", RESEARCH): {"offline", "firo-offline"},
-    ("libsparkpq", "main"): {"build (ubuntu-latest)"},
-    ("libsparkpq", RESEARCH): {"build (ubuntu-latest)"},
+    ("libsparkpq", "main"): {"build (Linux)"},
+    ("libsparkpq", RESEARCH): {"build (Linux)"},
 }
 
 

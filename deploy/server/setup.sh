@@ -23,7 +23,7 @@ Usage: setup.sh all|node|runners|status [--enable] [--read-token-file PATH]
   node      Build or reuse the node image and verify the persistent regtest node.
   runners   Install controllers and assets and preflight both repository tokens.
   status    Inspect node health and runner timers without changing settings.
-  --enable  After preflight, start both timers, enable private Linux jobs and
+  --enable  After preflight, start both timers, serve queued private Linux jobs and
             wait for a successful Linux build on this KVM host on both branches in both repositories.
   --read-token-file PATH  Protected libsparkpq Contents:read token used only
             when the Firo Actions secret LIBSPARKPQ_READ_TOKEN is missing.
@@ -113,7 +113,7 @@ PY
 prepare_runners() {
     [[ -c /dev/kvm ]] || die "Hardware virtualization is unavailable at /dev/kvm."
     install_packages qemu-kvm qemu-utils libvirt-daemon-system libvirt-clients nftables genisoimage \
-        iproute2 python3 curl gpgv ubuntu-cloudimage-keyring ca-certificates
+        iproute2 python3 python3-yaml curl gpgv ubuntu-cloudimage-keyring ca-certificates
     systemctl enable --now libvirtd
     install -d -m0755 "$installed"
     install -d -m0700 "$config_dir"
@@ -187,34 +187,20 @@ workflow_for() {
 }
 
 check_workflow() {
-    local slot=$1 ref=$2 workflow sha source
+    local slot=$1 ref=$2 workflow sha entries name blob found=0
     workflow=$(workflow_for "$slot")
     sha=$(owner_gh api "repos/insomp/$slot/git/ref/heads/$ref" --jq .object.sha) || die "Cannot read $slot $ref head."
     [[ $sha =~ ^[0-9a-f]{40}$ ]] || die "Cannot resolve insomp/$slot $ref."
-    source=$(owner_gh api -X GET -H 'Accept: application/vnd.github.raw+json' \
-        "repos/insomp/$slot/contents/.github/workflows/$workflow" -f ref="$sha") || die "Cannot read $slot $ref workflow."
-    local marker
-    if [[ $slot == libsparkpq && $source != *linux_only* ]]; then die "Publish the Linux-only dispatch input on insomp/$slot $ref first."; fi
-    for marker in workflow_dispatch RESEARCH_RUNNER_ENABLED "$slot-research-linux" firopq-kvm-primary 'research-run-' "refs/heads/$ref"; do
-        [[ $source == *"$marker"* ]] || die "Publish the private-runner workflow on insomp/$slot $ref before enabling routing (missing $marker)."
-    done
+    entries=$(owner_gh api -X GET "repos/insomp/$slot/contents/.github/workflows" -f ref="$sha" \
+       --jq '.[] | select(.type=="file" and (.name | test("\\.ya?ml$"))) | [.name,.sha] | @tsv') || die "Cannot list workflows on insomp/$slot $ref."
+    while IFS=$'\t' read -r name blob; do
+        [[ $blob =~ ^[0-9a-f]{40}$ ]] || die "Invalid workflow listing for insomp/$slot $ref."
+        owner_gh api "repos/insomp/$slot/git/blobs/$blob" --jq .content | base64 -d | \
+            python3 "$base/check-workflow-routing.py" "$slot" "$name" "$workflow" || die "Invalid runner assignment in insomp/$slot $ref $name."
+        if [[ $name == "$workflow" ]]; then found=1; fi
+    done <<< "$entries"
+    (( found )) || die "Missing $workflow on insomp/$slot $ref."
     printf '%s\n' "$sha"
-}
-
-enable_variable() {
-    local slot=$1 name=RESEARCH_RUNNER_ENABLED listing
-    listing=$(owner_gh api --paginate "repos/insomp/$slot/actions/variables?per_page=100" \
-        --jq '.variables[] | select(.name=="RESEARCH_RUNNER_ENABLED") | .value')
-    [[ $listing != true ]] || return 0
-    if [[ -z $listing ]]; then
-        # An existing empty variable needs PATCH. Test its name separately.
-        listing=$(owner_gh api --paginate "repos/insomp/$slot/actions/variables?per_page=100" --jq '.variables[].name')
-        if ! grep -Fxq "$name" <<<"$listing"; then
-            owner_gh api -X POST "repos/insomp/$slot/actions/variables" -f name="$name" -f value=true >/dev/null
-            return
-        fi
-    fi
-    owner_gh api -X PATCH "repos/insomp/$slot/actions/variables/$name" -f name="$name" -f value=true >/dev/null
 }
 
 # Consume the response for one branch/workflow. Only the operator's dispatch
@@ -243,13 +229,7 @@ queue_check() {
     fi
     if [[ $run_id == 0 ]]; then
         after=$(dispatch_id "$slot" "$ref" "$sha" "$actor" 0)
-        python3 -c '
-import json, sys
-payload = {"ref": sys.argv[1]}
-if sys.argv[2] == "libsparkpq":
-    payload["inputs"] = {"linux_only": "true"}
-print(json.dumps(payload))' "$ref" "$slot" |
-            owner_gh api -X POST "repos/insomp/$slot/actions/workflows/$(workflow_for "$slot")/dispatches" --input - >/dev/null
+        owner_gh api -X POST "repos/insomp/$slot/actions/workflows/$(workflow_for "$slot")/dispatches" -f ref="$ref" >/dev/null
         end=$((SECONDS + 180))
         until (( run_id > 0 )); do
             run_id=$(dispatch_id "$slot" "$ref" "$sha" "$actor" "$after")
@@ -305,7 +285,6 @@ PY
     systemctl enable --now research-runner@libsparkpq.timer research-runner@firopq.timer
     for slot in "${slots[@]}"; do
         systemctl is-active --quiet "research-runner@$slot.timer"
-        enable_variable "$slot"
     done
     for slot in "${slots[@]}"; do
         for ref in "${refs[@]}"; do

@@ -32,7 +32,6 @@ RUNTIME = Path("/run/research-runners")
 LAUNCH_RECEIPTS = Path("/var/lib/research-runners/launch-receipts")
 PRIMARY_LABEL = "firopq-kvm-primary"
 RECEIPT_RETENTION = 30 * 24 * 60 * 60
-BRANCHES = {"main","research/packed-joint-threshold"}
 REPO_IDS = {"firopq":1486923000, "libsparkpq":1486893129}
 GIB = 1024 ** 3
 SLOTS = {"firopq": ("rr-firo", "192.168.251", "52:54:00:29:ab:11"),
@@ -144,19 +143,39 @@ def allow_repo(slot, info):
             info.get("archived") is False)
 
 def ticket_for(slot, record, trusted):
-    head=record.get("head_repository") or {}
-    actor=(record.get("actor") or {}).get("login","")
-    triggering=(record.get("triggering_actor") or {}).get("login",actor)
-    if not (record.get("event") in ("push","workflow_dispatch") and record.get("head_branch") in BRANCHES
-            and head.get("id")==REPO_IDS[slot] and head.get("full_name")==repo(slot)
+    head = record.get("head_repository") or {}
+    actor = (record.get("actor") or {}).get("login", "")
+    triggering = (record.get("triggering_actor") or {}).get("login", actor)
+    event = record.get("event")
+    branch = record.get("head_branch")
+    if not (event in ("push", "workflow_dispatch", "pull_request")
+            and isinstance(branch, str) and branch
+            and head.get("id") == REPO_IDS[slot] and head.get("full_name") == repo(slot)
             and actor.lower() in trusted and triggering.lower() in trusted
-            and type(record.get("id")) is int and type(record.get("run_attempt")) is int
-            and re.fullmatch(r"[a-f0-9]{40}",record.get("head_sha",""))
-            and re.fullmatch(r"\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml",record.get("path",""))):
+            and type(record.get("id")) is int and record["id"] > 0
+            and type(record.get("run_attempt")) is int and record["run_attempt"] > 0
+            and re.fullmatch(r"[a-f0-9]{40}", record.get("head_sha", ""))
+            and re.fullmatch(r"\.github/workflows/[^/\x00-\x1f\x7f]+\.ya?ml", record.get("path", ""))):
         return None
-    return {"id":record["id"],"attempt":record["run_attempt"],"sha":record["head_sha"],
-            "path":record["path"],"event":record["event"],"actor":actor,"branch":record["head_branch"],
-            "repository":repo(slot),"repository_id":REPO_IDS[slot]}
+    ticket = {"id": record["id"], "attempt": record["run_attempt"], "sha": record["head_sha"],
+              "path": record["path"], "event": event, "actor": actor, "branch": branch,
+              "repository": repo(slot), "repository_id": REPO_IDS[slot]}
+    if event == "pull_request":
+        # GitHub's run SHA is the head commit. The guest independently receives
+        # the event head SHA and the synthetic merge ref used by checkout.
+        matches = []
+        for pr in record.get("pull_requests") or []:
+            pr_head, pr_base = pr.get("head") or {}, pr.get("base") or {}
+            if (type(pr.get("number")) is int and pr["number"] > 0
+                    and (pr_head.get("repo") or {}).get("id") == REPO_IDS[slot]
+                    and (pr_base.get("repo") or {}).get("id") == REPO_IDS[slot]
+                    and pr_head.get("sha") == ticket["sha"] and pr_head.get("ref") == branch
+                    and isinstance(pr_base.get("ref"), str) and pr_base["ref"]):
+                matches.append({"number": pr["number"], "base": pr_base["ref"]})
+        if len(matches) != 1:
+            return None
+        ticket["pull_request"] = matches[0]
+    return ticket
 
 def run_label(ticket):
     return f"research-run-{ticket['id']}-{ticket['attempt']}"
@@ -205,14 +224,14 @@ class GitHub:
             if len(people)<100:return
         raise ValueError("cannot verify every repository writer")
     def waiting(self, slot, trusted):
-        wanted = slot+"-research-linux"
         for state in ("queued","in_progress"):
             for item in self.pages(f"/actions/runs?status={state}", "workflow_runs"):
                 ticket=ticket_for(slot,item,trusted)
                 if not ticket:continue
                 jobs=self.pages(f"/actions/runs/{ticket['id']}/attempts/{ticket['attempt']}/jobs","jobs")
-                required={wanted,PRIMARY_LABEL,run_label(ticket)}
-                if any(j.get("status")=="queued" and required.issubset(j.get("labels",[])) for j in jobs):
+                required = {"self-hosted", "linux", "x64", slot+"-research-linux", PRIMARY_LABEL, run_label(ticket)}
+                if any(j.get("status") == "queued" and
+                       {label.lower() for label in j.get("labels", [])} == required for j in jobs):
                     return ticket
         return None
 

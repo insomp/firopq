@@ -25,7 +25,7 @@ The host needs Docker BuildKit, Compose v2, systemd, libvirt and `/dev/kvm`. Set
 
 | Credential | Scope | Where setup uses it |
 |---|---|---|
-| Existing operator GitHub CLI login | Read both private sources and manage their Actions variables, workflow dispatches, and the Firo repository secret | Host source staging and attended activation. Setup also recognizes the sudo caller's CLI login. |
+| Existing operator GitHub CLI login | Read both private sources and manage workflow dispatches, and the Firo repository secret | Host source staging and attended activation. Setup also recognizes the sudo caller's CLI login. |
 | Firo runner token | Fine-grained token for `insomp/firopq`, Administration write, Actions read, Metadata read | Host controller file `/etc/research-runners/firopq.token` |
 | Library runner token | Separate fine-grained token for `insomp/libsparkpq`, same permissions | Host controller file `/etc/research-runners/libsparkpq.token` |
 | Firo checkout secret `LIBSPARKPQ_READ_TOKEN` | Fine-grained token for `insomp/libsparkpq`, Contents read and Metadata read | Secret in `insomp/firopq` used by the private dependency checkout |
@@ -40,14 +40,14 @@ The initial trusted writer is `insomp`. If another administrator is to dispatch 
 |---|---|
 | `sudo ./deploy/server/setup.sh node` | Build or reuse the pinned image, start the isolated Compose service, verify the wallet and shielded RPCs. |
 | `sudo ./deploy/server/setup.sh runners` | Install controllers and verified guest assets. Create default configuration on first use. Check hardware, capacity, and credentials for both slots. |
-| `sudo ./deploy/server/setup.sh runners --enable` | Repeat preflight, confirm the four branch workflows and Firo checkout secret, start both timers, set both routing variables, dispatch real builds and wait for verification. |
+| `sudo ./deploy/server/setup.sh runners --enable` | Repeat preflight, confirm the four branch workflows and Firo checkout secret, start both timers, dispatch real builds and wait for verification. |
 | `sudo ./deploy/server/setup.sh status` | Inspect the node and both runner timers. |
 | `sudo ./deploy/server/node/node.sh rpc pqasset6pool` | Inspect the confirmed shielded regtest pool. |
 
 For a host behind public NAT, or with internal services on publicly routed addresses, run the node and runner preparation commands separately and add those provider-specific IPv4 CIDRs to `deny` before activation. Review the detected WAN interface and guest limits in the same configuration. Setup preserves an existing configuration and the node's named volume. The node builds from pinned commits, and source staging can use existing local checkouts. [Node operations and pinned sources](node/README.md)
 
-Enabled Linux workflows require the dedicated label `firopq-kvm-primary` along with the repository label and the one-use run label. Only the designated host should run the two controllers. The host-side receipt check distinguishes the machine that actually launched the runner from another registration with matching labels.
+All workflow jobs require the dedicated label `firopq-kvm-primary` along with the repository label and the one-use run label. Only the designated host should run the two controllers. The host-side receipt check distinguishes the machine that actually launched the runner from another registration with matching labels.
 
-Routing is opt-in through `RESEARCH_RUNNER_ENABLED=true` in each repository. On **each branch**, setup dispatches the library's `ci.yml` with `linux_only=true` and Firo's `build.yml`. Verification matches the exact commit, original repository, branch, operator, workflow, run, attempt, labels and disposable runner name reported by GitHub. A successful library Ubuntu build or Firo integration build satisfies its branch check. The library's ordinary CI retains its macOS and Windows matrix. If activation is interrupted, rerun `runners --enable` from the same account. Run receipts under `/var/lib/research-runners-setup` let it resume existing runs for the same revision.
+The workflows use Linux x86-64 guests exclusively. A matching job waits when the designated runner is offline. Setup dispatches a real build on each of the two verification branches in each repository and matches GitHub's assigned runner to the local launch record. The ephemeral controllers also accept trusted pushes and manual dispatches on other branches and tags, and trusted same-repository pull requests. Fork pull requests are excluded from the private host. Run receipts under `/var/lib/research-runners-setup` let setup resume existing verification runs at the same revision.
 
-A fresh node has a private regtest chain and an empty shielded pool. P2P and RPC stay inside the node's network namespace. To inspect queued jobs or failures, open the printed Actions URL and check the slot journal. To stop new private routing, set each routing variable to `false`, then drain the controllers before host maintenance. [Runner operation and cleanup](runners/README.md) · [Node restart and wallet persistence](node/README.md)
+When adding a job, copy the complete `runs-on` list from another job in the same repository. New branches should start at a migrated revision. To repeat a historical test on this server, start a fresh run from the updated branch. A GitHub rerun of an older workflow keeps the original revision and its runner selection.

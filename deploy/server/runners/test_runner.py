@@ -33,8 +33,10 @@ class RunnerTests(unittest.TestCase):
         for event in ("pull_request","pull_request_target","workflow_run","schedule"):
             self.assertFalse(r.ticket_for(SLOT,RUN|{"event":event},TRUSTED))
         self.assertTrue(r.ticket_for(SLOT,RUN|{"head_branch":"main"},TRUSTED))
-        for other in ("dev","main-test","refs/pull/2/merge","research/other"):
-            self.assertFalse(r.ticket_for(SLOT,RUN|{"head_branch":other},TRUSTED))
+        for other in ("dev", "main-test", "v1.2.3", "research/other", "topic/parts/three"):
+            self.assertTrue(r.ticket_for(SLOT, RUN | {"head_branch": other}, TRUSTED))
+        for missing in (None, "", False):
+            self.assertFalse(r.ticket_for(SLOT, RUN | {"head_branch": missing}, TRUSTED))
         self.assertFalse(r.ticket_for(SLOT,RUN|{"head_repository":{"id":123,"full_name":"insomp/firopq"}},TRUSTED))
         self.assertTrue(r.ticket_for(SLOT,RUN|{"event":"workflow_dispatch"},TRUSTED))
         gh=r.GitHub.__new__(r.GitHub)
@@ -42,10 +44,11 @@ class RunnerTests(unittest.TestCase):
             def pages(url,key):
                 return [job] if key=="jobs" else [entry]
             with mock.patch.object(gh,"pages",side_effect=pages):return gh.waiting(SLOT,TRUSTED)
-        job={"status":"queued","labels":["Linux","firopq-research-linux","firopq-kvm-primary","research-run-451-1"]}
+        job={"status":"queued","labels":["self-hosted","Linux","X64","firopq-research-linux","firopq-kvm-primary","research-run-451-1"]}
         self.assertTrue(test(job,RUN))
+        self.assertFalse(test(job | {"labels": job["labels"] + ["windows"]}, RUN))
         self.assertTrue(test(job,RUN|{"head_branch":"main"}))
-        self.assertFalse(test(job,RUN|{"head_branch":"test"}))
+        self.assertTrue(test(job,RUN|{"head_branch":"test"}))
         self.assertFalse(test(job|{"labels":["libsparkpq-research-linux"]},RUN))
         self.assertFalse(test(job|{"status":"in_progress"},RUN))
         self.assertFalse(test(job|{"labels":["firopq-research-linux","research-run-451-1"]},RUN))
@@ -84,6 +87,57 @@ class RunnerTests(unittest.TestCase):
             self.assertFalse(gate.accepts(ticket,env,event|{"repository":dict(INFO,id=999)}))
             self.assertFalse(gate.accepts(ticket,env,event|{"pull_request":{}}))
             self.assertFalse(gate.accepts(ticket,env,{}))
+
+    def test_pull_request_identity(self):
+        side = {"repo": {"id": INFO["id"], "full_name": INFO["full_name"]}}
+        head = side | {"ref": "feature/membership", "sha": "ab" * 20}
+        base = side | {"ref": "main", "sha": "cd" * 20}
+        pr = {"number": 17, "head": head, "base": base}
+        record = RUN | {"event": "pull_request", "head_branch": head["ref"], "pull_requests": [pr]}
+        ticket = r.ticket_for(SLOT, record, TRUSTED)
+        self.assertEqual(ticket["pull_request"], {"number": 17, "base": "main"})
+        for wrong in (dict(head=head | {"sha": "22" * 20}), dict(head=head | {"ref": "fork/main"}),
+                      dict(head=head | {"repo": {"id": 9}}), dict(base=base | {"repo": {"id": 9}}),
+                      dict(number=-1)):
+            self.assertIsNone(r.ticket_for(SLOT, record | {"pull_requests": [pr | wrong]}, TRUSTED))
+        for wrong in (dict(actor={"login": "stranger"}), dict(triggering_actor={"login": "stranger"}),
+                      dict(event="pull_request_target"), dict(head_repository={"id": 9, "full_name": "other/firopq"})):
+            self.assertIsNone(r.ticket_for(SLOT, record | wrong, TRUSTED))
+        gh = r.GitHub.__new__(r.GitHub)
+        job = {"status": "queued", "labels": ["self-hosted", "linux", "x64", SLOT + "-research-linux",
+                                             r.PRIMARY_LABEL, r.run_label(ticket)]}
+        with mock.patch.object(gh, "pages", side_effect=[[record], [job]]):
+            self.assertEqual(gh.waiting(SLOT, TRUSTED), ticket)
+
+        ref = "refs/pull/17/merge"
+        env = {"GITHUB_REPOSITORY": r.repo(SLOT), "GITHUB_REPOSITORY_ID": str(INFO["id"]),
+               "GITHUB_RUN_ID": "451", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF": ref,
+               "GITHUB_SHA": "33" * 20, "GITHUB_EVENT_NAME": "pull_request", "GITHUB_ACTOR": "insomp",
+               "GITHUB_WORKFLOW_REF": r.repo(SLOT) + "/" + ticket["path"] + "@" + ref}
+        event = {"number": 17, "repository": INFO, "pull_request": pr}
+        self.assertTrue(gate.accepts(ticket, env, event))
+        for wrong in (dict(head=head | {"sha": "99" * 20}), dict(base=base | {"ref": "other"}),
+                      dict(head=head | {"repo": {"id": 9, "full_name": "fork/firopq"}})):
+            self.assertFalse(gate.accepts(ticket, env, event | {"pull_request": pr | wrong}))
+        self.assertFalse(gate.accepts(ticket, env, event | {"number": 18}))
+        self.assertFalse(gate.accepts(ticket, env | {"GITHUB_REF": "refs/pull/18/merge"}, event))
+        self.assertFalse(gate.accepts(ticket, env | {"GITHUB_RUN_ATTEMPT": "2"}, event))
+
+    def test_tags_and_deletions(self):
+        for name in ("push", "workflow_dispatch"):
+            rec = RUN | {"event": name, "head_branch": "v1.7",
+                         "path": ".github/workflows/Release build.yml"}
+            ticket = r.ticket_for(SLOT, rec, TRUSTED)
+            ref = "refs/tags/v1.7"
+            env = {"GITHUB_REPOSITORY": r.repo(SLOT), "GITHUB_REPOSITORY_ID": str(INFO["id"]),
+                   "GITHUB_RUN_ID": "451", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF": ref,
+                   "GITHUB_SHA": rec["head_sha"], "GITHUB_EVENT_NAME": name, "GITHUB_ACTOR": "insomp",
+                   "GITHUB_WORKFLOW_REF": r.repo(SLOT) + "/" + rec["path"] + "@" + ref}
+            event = {"ref": ref if name == "push" else "v1.7", "repository": INFO, "after": rec["head_sha"]}
+            self.assertTrue(gate.accepts(ticket, env, event))
+            self.assertFalse(gate.accepts(ticket, env, event | {"ref": "refs/heads/other"}))
+            if name == "push":
+                self.assertFalse(gate.accepts(ticket, env, event | {"deleted": True}))
 
     def test_guard_stable_across_the_second_guest(self):
         a=r.firewall(dict(CFG,deny=CFG["deny"]+["31.41.59.0/24"]))
