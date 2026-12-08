@@ -1,0 +1,12 @@
+{
+  "old_sparkpq_commit": "1668bc82ec3d0d4de3718a1b65407e433dda6fa7",
+  "old_firopq_commit": "79fc0cd8cbbf85e6b55816b9b30cbe03bb040f8e",
+  "reindexed_old_blocks": 504,
+  "best_block": "7977d6aa06a9f548861393020d58b119dbb0c8d48ce2c019e05d52f5f2de28e2",
+  "utxo_hash": "cb60c10fad4658ad8add671aa4d980f5955f4fdfdbad0cae305f76f7aec0844b",
+  "v5_state_root": "cc9da7ab92c8d9143d77f11e764c05b29ff74676583632c227e79d63245d1282",
+  "v5_notes": 11,
+  "v5_spent_tags": 6,
+  "v5_reserve_atomic": 98000000,
+  "v6_notes": 0
+}

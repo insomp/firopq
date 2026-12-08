@@ -1,0 +1,206 @@
+{
+  "suite_version": 6,
+  "bootstrap_txid": "79b8f87365bc0fd2fe14b97176fb3d3eae406a2066029a119187e96413d66e3e",
+  "bootstrap_native_atoms": 100000000,
+  "test_asset_decimals": 6,
+  "issued_test_token_atoms": [
+    100000000,
+    80000000
+  ],
+  "recipient_atoms": [
+    99000000,
+    60000000,
+    80000000
+  ],
+  "change_test_usdc_atoms": 40000000,
+  "return_to_original_offline_address_atoms": [
+    98000000,
+    30000000,
+    30000000,
+    80000000
+  ],
+  "independent_nodes": 2,
+  "final_ledger_notes": 11,
+  "final_spent_tags": 6,
+  "final_collateral_atoms": 98000000,
+  "controls": {
+    "wrong_issuance_commitment": [
+      "asset issuance commitment",
+      "asset issuance commitment"
+    ],
+    "changed_second_commitment_row": [
+      "asset issuance commitment",
+      "asset issuance commitment"
+    ],
+    "unauthorized_issuance_outpoint": [
+      "16: pq-invalid-asset-transition",
+      "16: pq-invalid-asset-transition"
+    ],
+    "one_signer": "shielded transfer: shielded device key or approved intent missing\nshielded transfer: device channel closed before completing round",
+    "native_carrier_one_atom": [
+      "16: pq-invalid-asset-transition",
+      "16: pq-invalid-asset-transition"
+    ],
+    "changed_proof": [
+      "16: pq-invalid-asset-transition",
+      "16: pq-invalid-asset-transition"
+    ],
+    "altered_proved_native_fee": [
+      "16: pq-invalid-asset-transition",
+      "16: pq-invalid-asset-transition"
+    ],
+    "substituted_inflated_token_output": [
+      "16: pq-invalid-asset-transition",
+      "16: pq-invalid-asset-transition"
+    ],
+    "v6_against_funded_v5": [
+      "16: pq-invalid-asset-transition",
+      "16: pq-invalid-asset-transition"
+    ],
+    "legacy_type_on_v6_marker": [
+      "16: pq-asset-shape",
+      "16: pq-asset-shape"
+    ],
+    "ordinary_carrier_spend": [
+      "16: pq-carrier-spend",
+      "16: pq-carrier-spend"
+    ],
+    "AC_fresh_conflict": [
+      "16: pq-asset-duplicate-tag",
+      "16: pq-asset-duplicate-tag"
+    ],
+    "recipient_views": {
+      "indices": [
+        0,
+        7,
+        0
+      ],
+      "ivk_recovered": 3,
+      "fvk_spent_tag_matches": 3
+    },
+    "reorg": {
+      "block": "1e3f50e9026b5ee4ec7efd59d25a610c612477d383148d203747dd700d99614c",
+      "rolled_back_root": "075df0877fea2d080e474e067c41b05edab8d19cb609d4b6e0e304b589943e53",
+      "restored_root": "1d04969ec380251fbd2f4ddbed56852350895ae76da3df2f7c36ffee1fd26e68",
+      "validators": 2
+    }
+  },
+  "attempts": [
+    {
+      "frame_bytes": 282636,
+      "proof_body_bytes": 271388,
+      "membership_body_bytes": 187716,
+      "value_body_bytes": 35616,
+      "approval_body_bytes": 48024,
+      "joint_attempts": 7,
+      "membership_ms": 1664.37,
+      "joint_ms": 1748.34,
+      "prover_wall_ms": 3458.938,
+      "verifier_wall_ms": 1116.668,
+      "case": "AB",
+      "signer_slots": [
+        0,
+        1
+      ],
+      "previous_root": "03d737061b9d94496183d26f34f0a822309caef5bfb3f3b8647c6000f0e798e0",
+      "fee": 1000000,
+      "tags": [
+        "4e499285e55c0f8a6921b49950c3095e9165a833a2c2d06961446a50d6145eb2348217921a96601ff14426363516f089",
+        "57d1955515858d293262920ad2342a56113c0f7642133752db145a0c6a99976400c7a395a8534dcd800c4d86841137a2",
+        "cdb5214daa91e1336d97e2111793769215014c834027c951569654e44219d8b134e807680c221dd3c838a06151412359"
+      ],
+      "note_bytes": 2447,
+      "public_tag_bytes": 48,
+      "membership_bytes": [
+        62557,
+        62591,
+        62568
+      ],
+      "common_bytes": 32,
+      "response_bytes": [
+        35616,
+        24016,
+        24008
+      ],
+      "txid": "1150ed1ebb03ded516a8846763dc042ecdba58da84aaf474d808b0b09057caf0",
+      "transaction_bytes": 290095
+    },
+    {
+      "frame_bytes": 282602,
+      "proof_body_bytes": 271354,
+      "membership_body_bytes": 187681,
+      "value_body_bytes": 35633,
+      "approval_body_bytes": 48008,
+      "joint_attempts": 6,
+      "membership_ms": 1893.6,
+      "joint_ms": 2068.89,
+      "prover_wall_ms": 3998.937,
+      "verifier_wall_ms": 1204.261,
+      "case": "AC-retry",
+      "signer_slots": [
+        0,
+        2
+      ],
+      "previous_root": "075df0877fea2d080e474e067c41b05edab8d19cb609d4b6e0e304b589943e53",
+      "fee": 1000000,
+      "tags": [
+        "4e499285e55c0f8a6921b49950c3095e9165a833a2c2d06961446a50d6145eb2348217921a96601ff14426363516f089",
+        "57d1955515858d293262920ad2342a56113c0f7642133752db145a0c6a99976400c7a395a8534dcd800c4d86841137a2",
+        "cdb5214daa91e1336d97e2111793769215014c834027c951569654e44219d8b134e807680c221dd3c838a06151412359"
+      ],
+      "note_bytes": 2447,
+      "public_tag_bytes": 48,
+      "membership_bytes": [
+        62555,
+        62541,
+        62585
+      ],
+      "common_bytes": 32,
+      "response_bytes": [
+        35633,
+        24004,
+        24004
+      ],
+      "transaction_bytes": 299993
+    },
+    {
+      "frame_bytes": 282670,
+      "proof_body_bytes": 271422,
+      "membership_body_bytes": 187761,
+      "value_body_bytes": 35629,
+      "approval_body_bytes": 48000,
+      "joint_attempts": 4,
+      "membership_ms": 2075.38,
+      "joint_ms": 959.864,
+      "prover_wall_ms": 3079.135,
+      "verifier_wall_ms": 1306.182,
+      "case": "BC-return",
+      "signer_slots": [
+        1,
+        2
+      ],
+      "previous_root": "075df0877fea2d080e474e067c41b05edab8d19cb609d4b6e0e304b589943e53",
+      "fee": 1000000,
+      "tags": [
+        "65575a48d1004b9758d2886ecc978911247446e881643989df99698ee59811c6315c5545e6489ca6267c5bb2740b479d",
+        "9d160458110d2099152910a626192e94f61c9c1896dc2498cce249e4f50403aaa490f7115187200f001c65d741e7926a",
+        "01a29c1f98144ee51054c72404193063830402815926a029c971a480f169c2274dc7f4a50e674d1e0081a5704ddbe284"
+      ],
+      "note_bytes": 2447,
+      "public_tag_bytes": 48,
+      "membership_bytes": [
+        62593,
+        62583,
+        62585
+      ],
+      "common_bytes": 32,
+      "response_bytes": [
+        35629,
+        23998,
+        24002
+      ],
+      "txid": "1d97f6d0d7daf0dcc0ebe1eb520a012157a2cb074e2b4b7e7bbc9914d507d224",
+      "transaction_bytes": 300061
+    }
+  ]
+}
