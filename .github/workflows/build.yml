@@ -5,7 +5,7 @@ permissions:
 jobs:
   source-access:
     if: >-
-      ${{ github.repository == 'insomp/firopq' && github.event.repository.private == true &&
+      ${{ github.repository == 'insomp/firopq' &&
       ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-24.04
@@ -13,16 +13,16 @@ jobs:
       firo: ${{ steps.pins.outputs.firo }}
       libsparkpq: ${{ steps.pins.outputs.libsparkpq }}
     steps:
-      - name: Require a trusted source before fetching private dependencies
+      - name: Require a trusted source before fetching dependencies
         env:
           ALLOWED: >-
-            ${{ github.repository == 'insomp/firopq' && github.event.repository.private == true &&
+            ${{ github.repository == 'insomp/firopq' &&
             ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch' ||
             (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
             github.event.pull_request.user.login == github.repository_owner && github.actor == github.repository_owner)) }}
         run: |
           if [ "$ALLOWED" != "true" ]; then
-            echo 'Private dependency builds require a trusted push, dispatch, or owner-authored same-repository pull request.' >&2
+            echo 'Dependency builds require a trusted push, dispatch, or owner-authored same-repository pull request.' >&2
             exit 1
           fi
       - uses: actions/checkout@v4
@@ -44,7 +44,7 @@ jobs:
   standalone:
     needs: source-access
     if: >-
-      ${{ github.repository == 'insomp/firopq' && github.event.repository.private == true &&
+      ${{ github.repository == 'insomp/firopq' &&
       ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-24.04
@@ -53,13 +53,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check out the pinned private library
+      - name: Check out the pinned library
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           repository: insomp/libsparkpq
           path: libsparkpq
           ref: ${{ needs.source-access.outputs.libsparkpq }}
-          token: ${{ secrets.LIBSPARKPQ_READ_TOKEN }}
           persist-credentials: false
       - name: Check out the pinned Firo source
         uses: actions/checkout@v4
@@ -90,7 +89,7 @@ jobs:
   firo:
     needs: source-access
     if: >-
-      ${{ github.repository == 'insomp/firopq' && github.event.repository.private == true &&
+      ${{ github.repository == 'insomp/firopq' &&
       ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-24.04
@@ -100,13 +99,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check out the pinned private library
+      - name: Check out the pinned library
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           repository: insomp/libsparkpq
           path: libsparkpq
           ref: ${{ needs.source-access.outputs.libsparkpq }}
-          token: ${{ secrets.LIBSPARKPQ_READ_TOKEN }}
           persist-credentials: false
       - name: Check out the pinned Firo source
         uses: actions/checkout@v4
