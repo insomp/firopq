@@ -72,13 +72,15 @@ def test(repo, path):
                 assert job["needs"] == "source-access"
                 assert all(step.get("with", {}).get("persist-credentials") == "false"
                            for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@"))
-                private = [x for x in job["steps"] if "secrets." in str(x)]
-                assert len(private) == 1
-                action = private[0]
+                assert all("secrets." not in str(step) for step in job["steps"])
+                library = [step for step in job["steps"]
+                           if step.get("with", {}).get("repository") == "insomp/libsparkpq"]
+                assert len(library) == 1
+                action = library[0]
                 assert re.fullmatch(r"actions/checkout@[a-f0-9]{40}", action["uses"])
                 assert action["with"] == {"repository": "insomp/libsparkpq", "path": "libsparkpq",
                     "ref": "${{ needs.source-access.outputs.libsparkpq }}",
-                    "token": "${{ secrets.LIBSPARKPQ_READ_TOKEN }}", "persist-credentials": "false"}
+                    "persist-credentials": "false"}
                 if job_name in ("firo-offline", "firo"):
                     assert any(x.get("with", {}).get("repository") == "firoorg/firo"
                                and x["with"]["ref"] == "${{ needs.source-access.outputs.firo }}"
@@ -92,13 +94,13 @@ def test(repo, path):
                                       "repository": {"private": private}, "pull_request": {
                                           "head": {"repo": {"full_name": head}}, "user": {"login": author}}}},
                            "true": True, "false": False}
-                    admitted = name == canonical and private and (
+                    admitted = name == canonical and (
                         event == "workflow_dispatch" or event == "push" and not deleted
                         or event == "pull_request" and head == name)
                     assert evaluate(guard, ctx) == admitted, (workflow_path, job_name, ctx)
                     total += 1
                     if job_name == "source-access":
-                        # The cross-repository token requires a stricter pull request policy.
+                        # The dependency preflight admits only owner-authored pull requests triggered by the owner.
                         allowed = admitted and (event != "pull_request" or owner == actor == author)
                         assert evaluate(check, ctx) == allowed, (ctx, allowed)
                         total += 1

@@ -10,7 +10,7 @@ sudo ./deploy/server/setup.sh node
 
 ## Optional self-hosted runners
 
-The following procedure applies to deployments whose workflows explicitly require the dedicated KVM labels. Runner activation verifies those labels before starting the controllers.
+The following procedure applies to private repositories whose workflows explicitly require the dedicated KVM labels. Runner activation verifies those labels before starting the controllers.
 
 From a trusted checkout of the research branch on your Ubuntu 22.04.5 or 24.04 x86-64 KVM host, run the following command from SSH or the provider console. Allow time for the first node build and four real GitHub Actions builds. A terminal multiplexer lets you leave the SSH session while setup proceeds.
 
