@@ -10,7 +10,7 @@ import io
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIRO = "05f23848a3a40e508186788cd8bb6fe72ccf329c"
-LIB = "4728bf3ab2c1051f1cb8194ca40595178d764aef"
+LIB = "a78671dfda83ed3240095f54f41c1c74bfb90585"
 CMAKE_BLOB = "9a9632ea58ec242acb8f2657b6d4bfb6fbbc1797"
 FILES = ("CMakeLists.txt", "LICENSE", "include", "src", "tests", "examples", "benchmarks", "experiments/native_bloom")
 

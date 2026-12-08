@@ -1,5 +1,7 @@
 # FiroPQ — Firo Core and Spark PQ research integration
 
+[One-input 2-of-3 payments and same-asset miner fees on two Firo regtest nodes](docs/shielded-v8/README.md)
+
 [Shared-fold 2-of-3 payments on two Firo regtest nodes](docs/shielded-v7/README.md)
 
 GitHub Actions builds and tests run on GitHub-hosted Ubuntu 24.04. Each build checks out the public libsparkpq revision pinned by the FIRO commit. [Run the persistent regtest node on your own server](deploy/server/README.md)

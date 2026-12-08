@@ -3,11 +3,13 @@
 #include "coins.h"
 #include "consensus/validation.h"
 #include "consensus/consensus.h"
+#include "consensus/merkle.h"
 #include "core_io.h"
 #include "primitives/transaction.h"
 #include "rpc/server.h"
 #include "rpc/protocol.h"
 #include "script/standard.h"
+#include "hash.h"
 #include "utilstrencodings.h"
 #include "validation.h"
 #include <carrier.hpp>
@@ -17,6 +19,7 @@
 #include <shielded_note_v6.hpp>
 #include <shielded_transfer_v6.hpp>
 #include <shielded_transfer_v7.hpp>
+#include <shielded_transfer_v8.hpp>
 #include <shielded_transfer.hpp>
 #include <packed_wire.hpp>
 #include <threshold_wire.hpp>
@@ -28,13 +31,13 @@
 #include <optional>
 #include <algorithm>
 #include <stdexcept>
+#include <type_traits>
 #ifdef SPARKPQ_NATIVE_WALLET
 #include "support/cleanse.h"
 #include "wallet/wallet.h"
 #include "wallet/walletdb.h"
 #include "wallet/rpcwallet.h"
 #include <wallet.hpp>
-#include <type_traits>
 #endif
 
 namespace pqnode {
@@ -146,14 +149,32 @@ UniValue pqverifyjointlab(const JSONRPCRequest& r) {
 bool enabled(){return Params().NetworkIDString()=="regtest";}
 bool IsOffline(const CTransaction& tx){return enabled()&&(typed(tx)||threshold_type(tx)||asset::handles(tx));}
 unsigned MaxBlockWeight(){return enabled()?4000000U:MAX_BLOCK_WEIGHT;}
+bool CheckFeePayee(const CBlock& block,CValidationState& state) {
+ if(!enabled())return true;
+ for(const auto& tx:block.vtx) {
+  if(tx->nType==TRANSACTION_SPEND_PQ_ASSET_SINGLE && tx->vout.size()==2) {
+   CTxDestination dest;
+   const auto& reward=*block.vtx[0];
+   if(reward.vout.empty() || !asset::miner_key(reward.vout[0].scriptPubKey,dest))
+    return state.DoS(100,false,REJECT_INVALID,"pq-token-fee-miner-key");
+   if(GetSerializeSize(reward,SER_NETWORK,PROTOCOL_VERSION|SERIALIZE_TRANSACTION_NO_WITNESS)>asset::max_coinbase_bytes)
+    return state.DoS(100,false,REJECT_INVALID,"pq-token-fee-coinbase-size");
+   break;
+  }
+ }
+ return true;
+}
 bool CheckShape(const CTransaction& tx,CValidationState& state){
  if(!enabled()){if(typed(tx)||threshold_type(tx)||asset::handles(tx))return state.DoS(100,false,REJECT_INVALID,"pq-regtest-only");return true;}
  size_t count=0;for(auto& o:tx.vout)count+=marker_any(o.scriptPubKey);
+ for(const auto& out:tx.vout)if(asset::is_receipt(out.scriptPubKey) && tx.nType!=TRANSACTION_SPEND_PQ_ASSET_SINGLE)
+  return state.DoS(100,false,REJECT_INVALID,"pq-token-fee-receipt-type");
  if(asset::handles(tx)){
   const bool mint=tx.nType==TRANSACTION_MINT_PQ_ASSET || tx.nType==TRANSACTION_MINT_PQ_ASSET_V6;
+  const bool claim=tx.nType==TRANSACTION_CLAIM_PQ_TOKEN_FEE;
   if(tx.nVersion!=3 || tx.IsCoinBase() || tx.HasNoRegularInputs() || tx.HasPrivateInputs() ||
      tx.IsSparkTransaction() || tx.IsZerocoinTransaction() || tx.IsSigmaMint() || tx.IsLelantusMint() ||
-     tx.vin.size()!=1 || tx.vout.empty() || tx.vout.size()>(mint?2u:1u) || count!=1 ||
+     tx.vin.size()!=(claim?2u:1u) || tx.vout.empty() || tx.vout.size()>((mint || tx.nType==TRANSACTION_SPEND_PQ_ASSET_SINGLE)?2u:1u) || count!=1 ||
      !(asset::V5::handles(tx) ? asset::V5::marker_matches(tx.vout[0].scriptPubKey) : asset::V6::marker_matches(tx.vout[0].scriptPubKey)) || tx.vExtraPayload.empty() || tx.vExtraPayload.size()>asset::max_payload)
    return state.DoS(100,false,REJECT_INVALID,"pq-asset-shape");
   return true;
@@ -176,6 +197,10 @@ bool CheckShape(const CTransaction& tx,CValidationState& state){
 }
 bool CheckInputs(const CTransaction& tx,CValidationState& state,const CCoinsViewCache& view){
  if(!enabled())return (!typed(tx)&&!threshold_type(tx)&&!asset::handles(tx))||state.DoS(100,false,REJECT_INVALID,"pq-regtest-only");
+ for(size_t i=0;i<tx.vin.size();++i)
+  if(asset::is_receipt(view.AccessCoin(tx.vin[i].prevout).out.scriptPubKey) &&
+     !(tx.nType==TRANSACTION_CLAIM_PQ_TOKEN_FEE && i==1))
+   return state.DoS(100,false,REJECT_INVALID,"pq-token-fee-claim-required");
  if(asset::handles(tx)){
   try{
    const auto expected = asset::V5::handles(tx) ? asset::V5::outputs(tx,asset::V5::decode(tx),view)
@@ -209,6 +234,9 @@ void RegisterRPC(CRPCTable& table){
  static const CRPCCommand cmd[]={
  {"rawtransactions","pqasset6pool",&asset::V6::pool_rpc,true,{}},
  {"rawtransactions","pqasset6bootstrap",&asset::V6::bootstrap_rpc,true,{"bootstrap_bundle_hex","firo_atomic","usdc_atomic","usdt_atomic"}},
+ {"rawtransactions","pqasset8raw",&asset::V6::single_raw_rpc,true,{"transfer_frame_hex"}},
+ {"rawtransactions","pqasset8claimmessage",&asset::V6::claim_rpc,true,{"fee_txid","note_hex"}},
+ {"rawtransactions","pqasset8claimraw",&asset::V6::claim_rpc,true,{"fee_txid","note_hex","signature_base64"}},
  {"rawtransactions","pqasset7raw",&asset::V6::shared_raw_rpc,true,{"transfer_frame_hex"}},
  {"rawtransactions","pqasset6raw",&asset::V6::raw_rpc,true,{"transfer_frame_hex"}},
  {"rawtransactions","pqassetpool",&asset::V5::pool_rpc,true,{}},

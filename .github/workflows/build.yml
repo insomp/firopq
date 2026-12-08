@@ -141,7 +141,7 @@ jobs:
           test -x "$testbin"
           "$testbin" --prove
       - name: Build full Firo daemon and CLI
-        run: cmake --build build/core --target firod firo-cli sparkpq_joint_asset_lab_tool sparkpq_threshold_bench sparkpq_packed_threshold_bench sparkpq_shielded_wallet_tool sparkpq_shielded_transfer_tool sparkpq_shielded_wallet_v6_tool sparkpq_shielded_transfer_v6_tool sparkpq_shielded_transfer_v7_tool --parallel 2
+        run: cmake --build build/core --target firod firo-cli sparkpq_joint_asset_lab_tool sparkpq_threshold_bench sparkpq_packed_threshold_bench sparkpq_shielded_wallet_tool sparkpq_shielded_transfer_tool sparkpq_shielded_wallet_v6_tool sparkpq_shielded_transfer_v6_tool sparkpq_shielded_transfer_v7_tool sparkpq_shielded_transfer_v8_tool --parallel 2
       - name: Check daemon and CLI
         run: |
           build/core/bin/firod --version
@@ -197,6 +197,20 @@ jobs:
         with:
           name: shielded-shared-fold-consensus
           path: ${{ runner.temp }}/shielded-shared-fold/result.json
+      - name: Validate one-input payments, same-asset fees and cross-version nullifiers
+        run: |
+          export FIROD="$PWD/build/core/bin/firod"
+          export FIROCLI="$PWD/build/core/bin/firo-cli"
+          export SHIELDED_WALLET_TOOL="$PWD/build/core/bin/sparkpq_shielded_wallet_v6_tool"
+          export SHIELDED_V7_TRANSFER_TOOL="$PWD/build/core/bin/sparkpq_shielded_transfer_v7_tool"
+          export SHIELDED_TRANSFER_TOOL="$PWD/build/core/bin/sparkpq_shielded_transfer_v8_tool"
+          export SHIELDED_RESULTS="$RUNNER_TEMP/shielded-single-asset"
+          export PYTHONPATH="$PWD/build/firo/qa/rpc-tests"
+          python3 integration/node/shielded_single_asset_regtest.py --srcdir="$PWD/build/core/bin"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shielded-single-asset-consensus
+          path: ${{ runner.temp }}/shielded-single-asset/result.json
       - name: Transfer FIRO, test USDC and test USDT on two regtest nodes
         run: |
           export FIROD="$PWD/build/core/bin/firod"
