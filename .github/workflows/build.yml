@@ -8,13 +8,7 @@ jobs:
       ${{ github.repository == 'insomp/firopq' && github.event.repository.private == true &&
       ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
-    runs-on:
-      - self-hosted
-      - linux
-      - x64
-      - firopq-research-linux
-      - firopq-kvm-primary
-      - research-run-${{ github.run_id }}-${{ github.run_attempt }}
+    runs-on: ubuntu-24.04
     outputs:
       firo: ${{ steps.pins.outputs.firo }}
       libsparkpq: ${{ steps.pins.outputs.libsparkpq }}
@@ -53,13 +47,7 @@ jobs:
       ${{ github.repository == 'insomp/firopq' && github.event.repository.private == true &&
       ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
-    runs-on:
-      - self-hosted
-      - linux
-      - x64
-      - firopq-research-linux
-      - firopq-kvm-primary
-      - research-run-${{ github.run_id }}-${{ github.run_attempt }}
+    runs-on: ubuntu-24.04
     steps:
       - run: sudo apt-get update && sudo apt-get install -y libboost-dev libsqlite3-dev
       - name: Check out the integration source
@@ -112,13 +100,7 @@ jobs:
       ${{ github.repository == 'insomp/firopq' && github.event.repository.private == true &&
       ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
-    runs-on:
-      - self-hosted
-      - linux
-      - x64
-      - firopq-research-linux
-      - firopq-kvm-primary
-      - research-run-${{ github.run_id }}-${{ github.run_attempt }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
       - name: Check out the integration source
@@ -233,13 +215,7 @@ jobs:
       ${{ github.repository == 'insomp/firopq' && github.event.repository.private == true &&
       ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
-    runs-on:
-      - self-hosted
-      - linux
-      - x64
-      - firopq-research-linux
-      - firopq-kvm-primary
-      - research-run-${{ github.run_id }}-${{ github.run_attempt }}
+    runs-on: ubuntu-24.04
     container: debian:trixie
     steps:
       - name: Install ML-KEM and build prerequisites
@@ -281,13 +257,7 @@ jobs:
       ${{ github.repository == 'insomp/firopq' && github.event.repository.private == true &&
       ((github.event_name == 'push' && !github.event.deleted) || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
-    runs-on:
-      - self-hosted
-      - linux
-      - x64
-      - firopq-research-linux
-      - firopq-kvm-primary
-      - research-run-${{ github.run_id }}-${{ github.run_attempt }}
+    runs-on: ubuntu-24.04
     steps:
       - run: sudo apt-get update && sudo apt-get install -y libssl-dev libboost-dev libsqlite3-dev
       - name: Check out the integration source
